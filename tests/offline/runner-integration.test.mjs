@@ -62,7 +62,7 @@ test("actual fair DECISION decision and audit invariant under hidden event/decis
   const results=[];
   for(const changed of [false,true]){
     const t=[...track];if(changed)[t[1],t[8]]=[t[8],t[1]];
-    setup("DECISION",{eventTrack:t},{loot:[{t:"Hen",v:2},{t:"Prize Hen",v:3}]},{decision:changed?"DASH":"BURROW",decisionRound:2});
+    setup("DECISION",{eventTrack:t,leadIndex:1},{loot:[{t:"Hen",v:2},{t:"Prize Hen",v:3}]},{decision:changed?"DASH":"BURROW",decisionRound:2});
     await run("DECISION");
     results.push({decision:read(pp("a")).decision,audit:logs()[0].fairAudit});
   }
@@ -84,5 +84,15 @@ test("Sheepdog Charge allows DASH and HIDE, catches unprotected LURK",async()=>{
     await resolveAfterReveal(gameId);
     const p=read(pp("a"));
     assert.equal(p.dashed===true||p.inYard!==false,safe);
+  }
+});
+
+test("actual runner Lead BOT can use a committed DASH; non-lead cannot",async()=>{
+  for(const leadFoxId of ["a","b"]) {
+    setup("DECISION",{leadFoxId},{loot:[{t:"Hen",v:2}]},{decision:"DASH",decisionRound:2});
+    await run("DECISION");
+    const x=logs().find(x=>x.kind==="BOT_DECISION");
+    if(leadFoxId==="a")assert.equal(x.fairAudit.estimatedDashers,1);
+    else assert.notEqual(x.fairAudit.estimatedDashers,1);
   }
 });
