@@ -8,6 +8,7 @@ on:
       - advisor/disc-free-shift
       - advisor/fair-sack-lottery
       - advisor/strategic-actions
+      - advisor/learning-engine
 permissions:
   contents: read
 jobs:
