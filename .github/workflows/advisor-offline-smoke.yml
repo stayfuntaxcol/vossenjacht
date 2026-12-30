@@ -11,6 +11,7 @@ on:
       - advisor/learning-engine
       - advisor/continuous-learning
       - advisor/outcome-learning
+      - advisor/klaus-player-card
 permissions:
   contents: read
 jobs:
