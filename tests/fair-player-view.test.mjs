@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFairPlayerView } from "../docs/js/bots/core/fairPlayerView.js";
+import { buildFairPlayerView, orderLeadLast } from "../docs/js/bots/core/fairPlayerView.js";
 
 const TRACK = ["SHEEPDOG_PATROL","DEN_BLUE","DOG_CHARGE","DEN_RED","ROOSTER_CROW","HIDDEN_NEST","ROOSTER_CROW","DEN_GREEN","MAGPIE_SNITCH","DEN_YELLOW","SECOND_CHARGE","ROOSTER_CROW"];
 function fixture() {
@@ -113,4 +113,5 @@ test("Lead Fox sees only current round committed decisions; identity moves with 
   a.players[1].dashed=true;assert.equal(view(a).leadFoxId,null);
   delete a.game.leadFoxId;assert.equal(view(a).leadFoxId,"me");
   a.game.phase="ACTIONS";assert.deepEqual(view(a).observedDecisions,[]);
+  assert.deepEqual(orderLeadLast(a.game,[a.me,a.players[2]],a.players).map(p=>p.id),["team","me"]);
 });
