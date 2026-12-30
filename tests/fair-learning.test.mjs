@@ -97,3 +97,15 @@ test("experimental styles can differ while retaining legal choices and honest sh
   assert.equal(hint.version,"fair-heuristic-v6-learning");
   assert.ok(hint.commonBullets.some(s=>s.includes("15 afgeronde RAIDs")));
 });
+test("central mode keeps shared validated baseline separate from browser counts",()=>{
+  const s=storage();rememberCompletedRaid(completed("another"),s);
+  const local=learningLobbyFields(true,s),global=learningLobbyFields(true,s,"central");
+  assert.equal(local.advisorLearningSource,"local");
+  assert.equal(local.advisorLearningModel.raids,1);
+  assert.equal(global.advisorLearningSource,"central");
+  assert.equal(global.advisorLearningRevision,0);
+  assert.equal(global.advisorLearningModel.raids,0);
+  const v=buildFairPlayerView(current(global));
+  assert.equal(v.learningSource,"central");assert.equal(v.learningRevision,0);
+  assert.ok(getFairAdvisorHint(current(global)).commonBullets.some(s=>s.includes("startmodel")));
+});
