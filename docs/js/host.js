@@ -1844,6 +1844,8 @@ async function initRaidIfNeeded(gameRefParam) {
       currentEventId: null,
       eventTrack,
       eventRevealed,
+      eventTrackVersion: 0,
+      denIntel: {},
       eventIndex: 0,
       roosterSeen: 0,
       raidEndedByRooster: false,
@@ -2630,3 +2632,4 @@ __unsubLog = onSnapshot(
 
   }
 });
+
