@@ -1826,6 +1826,8 @@ async function initRaidIfNeeded(gameRefParam) {
         hand,
         loot: [],
         opsActionPlayedRound: null,
+        scoutPeek:null,
+        retainedScoutIntel:{},
       })
     );
   });
@@ -2357,7 +2359,7 @@ initAuth(async (authUser) => {
         opsTurnIndex: 0,
         opsConsecutivePasses: 0,
         discardThisRoundActionIds: [],
-        denIntel: {},
+        // Keep still-valid known future positions until a hidden track change or new raid.
         flagsRound: {
           lockEvents: false,
           scatter: false,
