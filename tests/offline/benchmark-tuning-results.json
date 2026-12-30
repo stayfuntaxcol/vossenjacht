@@ -1,0 +1,377 @@
+{
+  "method": "Same real bot/engine offline harness, all-bot 4- and 7-seat matched-seed fields; comparison seeds 101\u2013200; untouched validation seeds 201\u2013300; completed games only; no Firebase writes.",
+  "comparison": {
+    "v1-4": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 4.66,
+      "meanScore": 5.545,
+      "meanWinnerScore": 8.05,
+      "maxScore": 12,
+      "caught": 59,
+      "dashed": 341,
+      "players": 400,
+      "moves": {
+        "MOVE_SNATCH": 808,
+        "MOVE_SCOUT": 470,
+        "MOVE_FORAGE": 73
+      },
+      "decisions": {
+        "DECISION_LURK": 897,
+        "DECISION_DASH": 341,
+        "DECISION_BURROW": 113
+      },
+      "ops": {
+        "ACTION_PASS": 1514,
+        "ACTION_Scent Check": 103,
+        "ACTION_Nose for Trouble": 109,
+        "ACTION_Hold Still": 26,
+        "ACTION_Den Signal": 117,
+        "ACTION_Kick Up Dust": 27,
+        "ACTION_Molting Mask": 25,
+        "ACTION_Burrow Beacon": 35,
+        "ACTION_Mask Swap": 12,
+        "ACTION_Alpha Call": 10
+      },
+      "fairAudits": 4252
+    },
+    "v1-7": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 5.31,
+      "meanScore": 5.482857142857143,
+      "meanWinnerScore": 8.68,
+      "maxScore": 17,
+      "caught": 93,
+      "dashed": 607,
+      "players": 700,
+      "moves": {
+        "MOVE_SNATCH": 1859,
+        "MOVE_SCOUT": 572,
+        "MOVE_FORAGE": 135,
+        "MOVE_SHIFT": 6
+      },
+      "decisions": {
+        "DECISION_LURK": 1803,
+        "DECISION_DASH": 607,
+        "DECISION_BURROW": 162
+      },
+      "ops": {
+        "ACTION_Nose for Trouble": 187,
+        "ACTION_Scent Check": 188,
+        "ACTION_PASS": 2978,
+        "ACTION_Hold Still": 52,
+        "ACTION_Burrow Beacon": 57,
+        "ACTION_Molting Mask": 60,
+        "ACTION_Den Signal": 199,
+        "ACTION_Mask Swap": 31,
+        "ACTION_Kick Up Dust": 45,
+        "ACTION_Alpha Call": 17
+      },
+      "fairAudits": 8207
+    },
+    "v2-4": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 6.48,
+      "meanScore": 5.2575,
+      "meanWinnerScore": 9.92,
+      "maxScore": 21,
+      "caught": 114,
+      "dashed": 286,
+      "players": 400,
+      "moves": {
+        "MOVE_FORAGE": 323,
+        "MOVE_SCOUT": 936,
+        "MOVE_SNATCH": 720
+      },
+      "decisions": {
+        "DECISION_LURK": 1411,
+        "DECISION_BURROW": 282,
+        "DECISION_DASH": 286
+      },
+      "ops": {
+        "ACTION_PASS": 2193,
+        "ACTION_Scent Check": 133,
+        "ACTION_Nose for Trouble": 143,
+        "ACTION_Hold Still": 59,
+        "ACTION_Kick Up Dust": 51,
+        "ACTION_Burrow Beacon": 68,
+        "ACTION_Molting Mask": 62,
+        "ACTION_Den Signal": 151,
+        "ACTION_Mask Swap": 32,
+        "ACTION_Alpha Call": 19
+      },
+      "fairAudits": 6235
+    },
+    "v2-7": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 7.18,
+      "meanScore": 6.134285714285714,
+      "meanWinnerScore": 11.43,
+      "maxScore": 18,
+      "caught": 146,
+      "dashed": 554,
+      "players": 700,
+      "moves": {
+        "MOVE_FORAGE": 651,
+        "MOVE_SCOUT": 1291,
+        "MOVE_SNATCH": 2015,
+        "MOVE_SHIFT": 13
+      },
+      "decisions": {
+        "DECISION_LURK": 2955,
+        "DECISION_BURROW": 461,
+        "DECISION_DASH": 554
+      },
+      "ops": {
+        "ACTION_Nose for Trouble": 263,
+        "ACTION_Scent Check": 223,
+        "ACTION_PASS": 4446,
+        "ACTION_Burrow Beacon": 120,
+        "ACTION_Hold Still": 124,
+        "ACTION_Den Signal": 263,
+        "ACTION_Molting Mask": 174,
+        "ACTION_Mask Swap": 105,
+        "ACTION_Kick Up Dust": 89,
+        "ACTION_Alpha Call": 41
+      },
+      "fairAudits": 12628
+    },
+    "v3-4": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 5.93,
+      "meanScore": 5.9575,
+      "meanWinnerScore": 10.1,
+      "maxScore": 16,
+      "caught": 94,
+      "dashed": 306,
+      "players": 400,
+      "moves": {
+        "MOVE_FORAGE": 300,
+        "MOVE_SNATCH": 823,
+        "MOVE_SCOUT": 647
+      },
+      "decisions": {
+        "DECISION_LURK": 1189,
+        "DECISION_BURROW": 275,
+        "DECISION_DASH": 306
+      },
+      "ops": {
+        "ACTION_PASS": 1959,
+        "ACTION_Scent Check": 135,
+        "ACTION_Nose for Trouble": 139,
+        "ACTION_Hold Still": 50,
+        "ACTION_Kick Up Dust": 38,
+        "ACTION_Den Signal": 149,
+        "ACTION_Burrow Beacon": 57,
+        "ACTION_Molting Mask": 57,
+        "ACTION_Mask Swap": 31,
+        "ACTION_Alpha Call": 17
+      },
+      "fairAudits": 5568
+    },
+    "v3-7": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 6.58,
+      "meanScore": 5.927142857142857,
+      "meanWinnerScore": 10.64,
+      "maxScore": 16,
+      "caught": 147,
+      "dashed": 553,
+      "players": 700,
+      "moves": {
+        "MOVE_FORAGE": 591,
+        "MOVE_SNATCH": 2029,
+        "MOVE_SCOUT": 879,
+        "MOVE_SHIFT": 13
+      },
+      "decisions": {
+        "DECISION_LURK": 2506,
+        "DECISION_BURROW": 453,
+        "DECISION_DASH": 553
+      },
+      "ops": {
+        "ACTION_Nose for Trouble": 257,
+        "ACTION_Scent Check": 225,
+        "ACTION_PASS": 3943,
+        "ACTION_Hold Still": 104,
+        "ACTION_Den Signal": 267,
+        "ACTION_Burrow Beacon": 98,
+        "ACTION_Molting Mask": 146,
+        "ACTION_Mask Swap": 86,
+        "ACTION_Kick Up Dust": 69,
+        "ACTION_Alpha Call": 41
+      },
+      "fairAudits": 11135
+    }
+  },
+  "validation": {
+    "v1-4": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "stallReasons": {},
+      "meanRounds": 4.56,
+      "meanScore": 5.68,
+      "meanWinnerScore": 8.3,
+      "maxScore": 13,
+      "caught": 51,
+      "dashed": 349,
+      "players": 400,
+      "moves": {
+        "MOVE_SNATCH": 821,
+        "MOVE_SCOUT": 448,
+        "MOVE_FORAGE": 69,
+        "MOVE_SHIFT": 1
+      },
+      "decisions": {
+        "DECISION_LURK": 903,
+        "DECISION_DASH": 349,
+        "DECISION_BURROW": 87
+      },
+      "ops": {
+        "ACTION_Scent Check": 99,
+        "ACTION_Den Signal": 115,
+        "ACTION_PASS": 1486,
+        "ACTION_Nose for Trouble": 117,
+        "ACTION_Burrow Beacon": 28,
+        "ACTION_Molting Mask": 31,
+        "ACTION_Hold Still": 28,
+        "ACTION_Kick Up Dust": 28,
+        "ACTION_Alpha Call": 8,
+        "ACTION_Mask Swap": 10
+      },
+      "fairAudits": 4199
+    },
+    "v1-7": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "stallReasons": {},
+      "meanRounds": 5.06,
+      "meanScore": 5.29,
+      "meanWinnerScore": 8.95,
+      "maxScore": 15,
+      "caught": 112,
+      "dashed": 588,
+      "players": 700,
+      "moves": {
+        "MOVE_SNATCH": 1804,
+        "MOVE_SCOUT": 535,
+        "MOVE_FORAGE": 132,
+        "MOVE_SHIFT": 7
+      },
+      "decisions": {
+        "DECISION_LURK": 1760,
+        "DECISION_DASH": 588,
+        "DECISION_BURROW": 130
+      },
+      "ops": {
+        "ACTION_Den Signal": 193,
+        "ACTION_PASS": 2960,
+        "ACTION_Scent Check": 179,
+        "ACTION_Nose for Trouble": 186,
+        "ACTION_Burrow Beacon": 48,
+        "ACTION_Molting Mask": 54,
+        "ACTION_Kick Up Dust": 49,
+        "ACTION_Hold Still": 47,
+        "ACTION_Mask Swap": 34,
+        "ACTION_Alpha Call": 24
+      },
+      "fairAudits": 7989
+    },
+    "v3-4": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "stallReasons": {},
+      "meanRounds": 5.87,
+      "meanScore": 6.18,
+      "meanWinnerScore": 10.37,
+      "maxScore": 19,
+      "caught": 82,
+      "dashed": 318,
+      "players": 400,
+      "moves": {
+        "MOVE_SNATCH": 859,
+        "MOVE_FORAGE": 301,
+        "MOVE_SCOUT": 644
+      },
+      "decisions": {
+        "DECISION_LURK": 1205,
+        "DECISION_BURROW": 281,
+        "DECISION_DASH": 318
+      },
+      "ops": {
+        "ACTION_Scent Check": 128,
+        "ACTION_Den Signal": 146,
+        "ACTION_PASS": 1942,
+        "ACTION_Hold Still": 51,
+        "ACTION_Nose for Trouble": 142,
+        "ACTION_Burrow Beacon": 46,
+        "ACTION_Alpha Call": 29,
+        "ACTION_Molting Mask": 53,
+        "ACTION_Mask Swap": 31,
+        "ACTION_Kick Up Dust": 37
+      },
+      "fairAudits": 5620
+    },
+    "v3-7": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "stallReasons": {},
+      "meanRounds": 6.6,
+      "meanScore": 5.927142857142857,
+      "meanWinnerScore": 10.77,
+      "maxScore": 21,
+      "caught": 150,
+      "dashed": 550,
+      "players": 700,
+      "moves": {
+        "MOVE_SNATCH": 1991,
+        "MOVE_SCOUT": 859,
+        "MOVE_FORAGE": 593,
+        "MOVE_SHIFT": 9
+      },
+      "decisions": {
+        "DECISION_LURK": 2462,
+        "DECISION_BURROW": 440,
+        "DECISION_DASH": 550
+      },
+      "ops": {
+        "ACTION_PASS": 3973,
+        "ACTION_Nose for Trouble": 262,
+        "ACTION_Den Signal": 264,
+        "ACTION_Scent Check": 226,
+        "ACTION_Burrow Beacon": 85,
+        "ACTION_Molting Mask": 138,
+        "ACTION_Kick Up Dust": 69,
+        "ACTION_Hold Still": 91,
+        "ACTION_Mask Swap": 78,
+        "ACTION_Alpha Call": 39
+      },
+      "fairAudits": 11018
+    }
+  }
+}
