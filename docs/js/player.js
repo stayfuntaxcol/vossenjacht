@@ -5,7 +5,7 @@
 // BOTS HINTS
 import { getAdvisorHint as getLegacyAdvisorHint } from "./bots/advisor/advisorBot.js";
 import { collectAdvisorDecisionRows, getFairAdvisorHint } from "./bots/advisor/fairAdvisor.js";
-import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
+import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
 import { showHint } from "./ui/hintOverlay.js";
 
 // Engine hooks
@@ -978,7 +978,7 @@ function renderTeamScoutsInto(container, scouts, roundNow) {
 
   const head = document.createElement("div");
   head.className = "vj-scout-head";
-  head.textContent = `TEAM SCOUTS (ronde ${roundNow})`;
+  head.textContent = `SCOUT-KENNIS (ronde ${roundNow})`;
   container.appendChild(head);
 
   const grid = document.createElement("div");
@@ -1009,7 +1009,7 @@ function renderTeamScoutsInto(container, scouts, roundNow) {
 
     const sub = document.createElement("div");
     sub.className = "vj-scout-sub";
-    sub.textContent = s.byName ? `door ${s.byName}` : "";
+    sub.textContent = `${s.source==="retainedScout"?"Onthouden • ":s.source==="ownScout"?"Eigen SCOUT • ":"Team • "}${s.byName || ""}`;
 
     meta.appendChild(title);
     meta.appendChild(sub);
@@ -1608,7 +1608,7 @@ function renderGame() {
         : typeof latestTeamScout.index === "number"
           ? latestTeamScout.index + 1
           : "?";
-    label = `TEAM SCOUT – positie ${posShow}`;
+    label = `${latestTeamScout.source==="retainedScout"?"ONTHOUDEN SCOUT":latestTeamScout.source==="ownScout"?"EIGEN SCOUT":"TEAM SCOUT"} – positie ${posShow}`;
     byLine = latestTeamScout.byName ? `gescout door ${latestTeamScout.byName}` : "";
   }
 
@@ -2841,7 +2841,7 @@ async function performScout() {
       const eventId = current.eventTrack?.[idx];
       if (!eventId) throw new Error("Deze eventpositie is niet beschikbaar.");
       const record = makeScoutRecord({game:current,player:p,index:idx,eventId});
-      tx.update(playerRef, { scoutPeek:record });
+      tx.update(playerRef, { scoutPeek:record, retainedScoutIntel:retainScoutKnowledge(current,p) });
       tx.update(gameRef, { movedPlayerIds:arrayUnion(playerId), ...scoutWriteFields(record,p) });
       return {record, denKey:getPlayerDenKey(p)};
     });
@@ -3458,7 +3458,13 @@ async function playMoltingMask(game, player) {
     ? pool[Math.floor(Math.random() * pool.length)]
     : colors[Math.floor(Math.random() * colors.length)];
 
-  await updateDoc(playerRef, { color: newColor });
+  await runTransaction(db, async tx => {
+    const gs=await tx.get(gameRef), ps=await tx.get(playerRef);
+    if(!gs.exists()||!ps.exists()) throw new Error("Spel niet beschikbaar.");
+    const fresh=gs.data(), me={...ps.data(),id:playerId};
+    if(fresh.round!==game.round||fresh.phase!=="ACTIONS"||me.color!==player.color) throw new Error("Den-kleur of ronde is gewijzigd.");
+    tx.update(playerRef,{color:newColor,den:newColor,retainedScoutIntel:retainScoutKnowledge(fresh,me)});
+  });
   await addLog(gameId, {
     round: game.round || 0,
     phase: "ACTIONS",
@@ -3696,8 +3702,11 @@ async function playMaskSwap(game, player) {
 
   try {
     await runTransaction(db, async (tx) => {
+      const gameSnap = await tx.get(gameRef);
       const meSnap = await tx.get(meRef);
       const tSnap = await tx.get(tRef);
+      if (!gameSnap.exists() || gameSnap.data().round!==game.round || gameSnap.data().phase!=="ACTIONS") throw new Error("round_changed");
+      const freshGame=gameSnap.data();
       if (!meSnap.exists() || !tSnap.exists()) throw new Error("player_missing");
 
       const me = { id: playerId, ...meSnap.data() };
@@ -3712,8 +3721,8 @@ async function playMaskSwap(game, player) {
       if (a === b) throw new Error("same_color");
 
       // swap (ook den mee voor consistentie met bots)
-      tx.update(meRef, { color: b, den: b });
-      tx.update(tRef, { color: a, den: a });
+      tx.update(meRef, { color: b, den: b, retainedScoutIntel:retainScoutKnowledge(freshGame,me) });
+      tx.update(tRef, { color: a, den: a, retainedScoutIntel:retainScoutKnowledge(freshGame,t) });
     });
 
     await addLog(gameId, {
@@ -3911,7 +3920,8 @@ try {
     // Team intel is viewer-specific: refresh the event panel when the viewer
     // first loads, changes Den or acquires new personal SCOUT knowledge.
     const intelViewerChanged = !prevPlayer || getPlayerDenKey(prevPlayer) !== getPlayerDenKey(newPlayer) ||
-      JSON.stringify(prevPlayer.scoutPeek || null) !== JSON.stringify(newPlayer.scoutPeek || null);
+      JSON.stringify(prevPlayer.scoutPeek || null) !== JSON.stringify(newPlayer.scoutPeek || null) ||
+      JSON.stringify(prevPlayer.retainedScoutIntel || null) !== JSON.stringify(newPlayer.retainedScoutIntel || null);
 
     try { if (typeof updateLootButtonState === "function") updateLootButtonState(prevPlayer, newPlayer); } catch {}
 

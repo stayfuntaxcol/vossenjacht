@@ -76,3 +76,13 @@ test("actual engine closes third Rooster; safe DASH gets real score, LURK loses 
   assert.equal(read(pp("a")).score,5);
   assert.equal(read(pp("b")).score,0);
 });
+
+test("Sheepdog Charge allows DASH and HIDE, catches unprotected LURK",async()=>{
+  for(const [decision,safe] of [["DASH",true],["BURROW",true],["LURK",false]]){
+    setup("REVEAL",{eventIndex:3,currentEventId:"DOG_CHARGE",eventRevealed:[true,true,true,...Array(9).fill(false)]},
+      {decision,loot:[{t:"Hen",v:2}]},{decision:"BURROW",loot:[{t:"Egg",v:1}]});
+    await resolveAfterReveal(gameId);
+    const p=read(pp("a"));
+    assert.equal(p.dashed===true||p.inYard!==false,safe);
+  }
+});

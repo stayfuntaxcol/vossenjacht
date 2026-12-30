@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - advisor/player-smoke
+      - advisor/rule-clarifications
 permissions:
   contents: read
 jobs:
@@ -26,3 +27,7 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Isolated real player UI smoke
         run: node --test tests/offline/player-smoke.test.mjs
+
+      - name: Offline SHIFT comparison (matched seeds)
+        if: github.ref_name == 'advisor/rule-clarifications'
+        run: node tests/offline/shift-experiment.mjs 100
