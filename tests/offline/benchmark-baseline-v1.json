@@ -1,0 +1,172 @@
+{
+  "method": "Real botRunner.executeBotJob + engine.resolveAfterReveal; mocked Firestore and copied host deck/phase orchestration; matched initial seeds, all seats bots; not production multiplayer.",
+  "seedStart": 1,
+  "groups": {
+    "4 seats / fair": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 4.58,
+      "meanScore": 5.765,
+      "meanWinnerScore": 8.14,
+      "maxScore": 13,
+      "caught": 40,
+      "dashed": 360,
+      "players": 400,
+      "moves": {
+        "MOVE_SNATCH": 816,
+        "MOVE_SCOUT": 466,
+        "MOVE_FORAGE": 54
+      },
+      "decisions": {
+        "DECISION_LURK": 889,
+        "DECISION_BURROW": 87,
+        "DECISION_DASH": 360
+      },
+      "ops": {
+        "ACTION_PASS": 1477,
+        "ACTION_Nose for Trouble": 104,
+        "ACTION_Hold Still": 32,
+        "ACTION_Den Signal": 114,
+        "ACTION_Scent Check": 92,
+        "ACTION_Burrow Beacon": 29,
+        "ACTION_Kick Up Dust": 31,
+        "ACTION_Molting Mask": 22,
+        "ACTION_Mask Swap": 9,
+        "ACTION_Alpha Call": 5
+      },
+      "fairAudits": 4188
+    },
+    "4 seats / legacy": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 8.93,
+      "meanScore": 6.3725,
+      "meanWinnerScore": 12.33,
+      "maxScore": 22,
+      "caught": 128,
+      "dashed": 272,
+      "players": 400,
+      "moves": {
+        "MOVE_FORAGE": 1225,
+        "MOVE_SNATCH": 1112,
+        "MOVE_SHIFT": 220
+      },
+      "decisions": {
+        "DECISION_LURK": 1989,
+        "DECISION_BURROW": 289,
+        "DECISION_DASH": 279
+      },
+      "ops": {
+        "ACTION_Alpha Call": 224,
+        "ACTION_Scent Check": 265,
+        "ACTION_Burrow Beacon": 150,
+        "ACTION_PASS": 2375,
+        "ACTION_Mask Swap": 146,
+        "ACTION_No-Go Zone": 99,
+        "ACTION_Den Signal": 311,
+        "ACTION_Nose for Trouble": 265,
+        "ACTION_Pack Tinker": 218,
+        "ACTION_Molting Mask": 118,
+        "ACTION_Scatter!": 150,
+        "ACTION_Kick Up Dust": 234,
+        "ACTION_Hold Still": 37,
+        "ACTION_Follow the Tail": 28
+      },
+      "fairAudits": 0
+    },
+    "7 seats / fair": {
+      "runs": 100,
+      "finished": 100,
+      "stalls": 0,
+      "errors": [],
+      "meanRounds": 5.01,
+      "meanScore": 5.324285714285714,
+      "meanWinnerScore": 8.56,
+      "maxScore": 13,
+      "caught": 94,
+      "dashed": 606,
+      "players": 700,
+      "moves": {
+        "MOVE_SNATCH": 1834,
+        "MOVE_SCOUT": 536,
+        "MOVE_FORAGE": 111,
+        "MOVE_SHIFT": 11
+      },
+      "decisions": {
+        "DECISION_LURK": 1746,
+        "DECISION_BURROW": 140,
+        "DECISION_DASH": 606
+      },
+      "ops": {
+        "ACTION_PASS": 2896,
+        "ACTION_Nose for Trouble": 170,
+        "ACTION_Scent Check": 175,
+        "ACTION_Den Signal": 203,
+        "ACTION_Hold Still": 53,
+        "ACTION_Burrow Beacon": 47,
+        "ACTION_Alpha Call": 19,
+        "ACTION_Molting Mask": 70,
+        "ACTION_Kick Up Dust": 45,
+        "ACTION_Mask Swap": 30
+      },
+      "fairAudits": 7965
+    },
+    "7 seats / legacy": {
+      "runs": 100,
+      "finished": 66,
+      "stalls": 34,
+      "errors": [
+        {
+          "seed": 4,
+          "error": "Error: MOVE stalled seat0 r7 deck 0/0"
+        },
+        {
+          "seed": 5,
+          "error": "Error: MOVE stalled seat3 r7 deck 0/0"
+        },
+        {
+          "seed": 6,
+          "error": "Error: MOVE stalled seat3 r7 deck 0/0"
+        }
+      ],
+      "meanRounds": 8.469696969696969,
+      "meanScore": 4.753246753246753,
+      "meanWinnerScore": 11.712121212121213,
+      "maxScore": 22,
+      "caught": 188,
+      "dashed": 274,
+      "players": 462,
+      "moves": {
+        "MOVE_FORAGE": 709,
+        "MOVE_SNATCH": 1403,
+        "MOVE_SHIFT": 286
+      },
+      "decisions": {
+        "DECISION_LURK": 1849,
+        "DECISION_BURROW": 276,
+        "DECISION_DASH": 273
+      },
+      "ops": {
+        "ACTION_Alpha Call": 165,
+        "ACTION_Nose for Trouble": 173,
+        "ACTION_Scent Check": 187,
+        "ACTION_Kick Up Dust": 167,
+        "ACTION_PASS": 2111,
+        "ACTION_No-Go Zone": 90,
+        "ACTION_Scatter!": 135,
+        "ACTION_Den Signal": 231,
+        "ACTION_Follow the Tail": 72,
+        "ACTION_Pack Tinker": 159,
+        "ACTION_Mask Swap": 129,
+        "ACTION_Molting Mask": 112,
+        "ACTION_Burrow Beacon": 103,
+        "ACTION_Hold Still": 58
+      },
+      "fairAudits": 0
+    }
+  }
+}
