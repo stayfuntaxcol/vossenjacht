@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - advisor/player-smoke
+      - advisor/rule-clarifications
 permissions:
   contents: read
 jobs:
