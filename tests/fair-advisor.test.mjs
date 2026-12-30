@@ -8,7 +8,7 @@ function fixture(phase="DECISION") {
   const track=["SHEEPDOG_PATROL","DEN_BLUE","DOG_CHARGE","DEN_RED","ROOSTER_CROW","HIDDEN_NEST","ROOSTER_CROW","DEN_GREEN","MAGPIE_SNITCH","DEN_YELLOW","SECOND_CHARGE","ROOSTER_CROW"];
   const me={id:"me",name:"Me",color:"GREEN",inYard:true,joinOrder:0,loot:[{t:"Hen"},{t:"Prize Hen"}],hand:[{name:"Den Signal"},{name:"Nose for Trouble"},{name:"Hold Still"},{name:"Scent Check"}]};
   const p={id:"p",name:"Rival",color:"RED",inYard:true,joinOrder:1,decision:"DASH",hand:[{name:"Secret"}],loot:[]};
-  const game={phase,status:"round",round:3,eventIndex:2,eventTrackVersion:1,eventTrack:track,eventRevealed:[true,true,...Array(10).fill(false)],currentEventId:null,flagsRound:{denImmune:{}},lootDeck:Array(15).fill({t:"Egg"}),actionDeck:Array(5).fill({name:"Secret"}),sack:Array(3).fill({t:"Egg"}),opsTurnOrder:["me","p"],opsTurnIndex:0,movedPlayerIds:[]};
+  const game={phase,status:"round",leadIndex:1,round:3,eventIndex:2,eventTrackVersion:1,eventTrack:track,eventRevealed:[true,true,...Array(10).fill(false)],currentEventId:null,flagsRound:{denImmune:{}},lootDeck:Array(15).fill({t:"Egg"}),actionDeck:Array(5).fill({name:"Secret"}),sack:Array(3).fill({t:"Egg"}),opsTurnOrder:["me","p"],opsTurnIndex:0,movedPlayerIds:[]};
   return {game,me,players:[me,p],actions:[{round:1,phase:"DECISION",playerId:"p",choice:"DECISION_LURK"}]};
 }
 function know(f,eventId,index=2){f.me.scoutPeek={round:3,trackVersion:1,index,eventId,by:"me"};return f}
@@ -93,4 +93,12 @@ test("player decision-cache adapter retains history, strips private telemetry an
   assert.deepEqual(getFairAdvisorHint({...a,actions:clean}),x);
   clean[0].choice="DECISION_DASH";
   assert.notDeepEqual(getFairAdvisorHint({...a,actions:clean}),x);
+});
+
+test("Lead Fox human HINT uses already submitted current decisions but never the hidden event",()=>{
+  const a=fixture();a.game.leadFoxId="me";a.players[1].decisionRound=3;
+  const x=getFairAdvisorHint(a);assert.equal(x.debug.estimatedOtherDashers,1);
+  a.players[1].decision="LURK";const y=getFairAdvisorHint(a);assert.equal(y.debug.estimatedOtherDashers,0);
+  [a.game.eventTrack[2],a.game.eventTrack[9]]=[a.game.eventTrack[9],a.game.eventTrack[2]];
+  assert.deepEqual(getFairAdvisorHint(a),y);
 });
