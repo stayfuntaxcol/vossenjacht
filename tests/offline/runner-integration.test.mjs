@@ -42,7 +42,7 @@ test("actual fair OPS Nose writes prediction from legal SCOUT, not hidden track"
   assert.equal(g.opsTurnIndex,1);
 });
 test("actual fair OPS Scent Check records viewer/target; only legal target influences decision audit",async()=>{
-  setup("ACTIONS",{lootDeck:[{t:"Hen",v:2}]},{hand:[{name:"Scent Check"}],scoutPeek:{round:2,trackVersion:1,index:1,eventId:"HIDDEN_NEST",by:"a"}});
+  setup("ACTIONS",{leadIndex:1,lootDeck:[{t:"Hen",v:2}]},{hand:[{name:"Scent Check"}],scoutPeek:{round:2,trackVersion:1,index:1,eventId:"HIDDEN_NEST",by:"a"}});
   await run("ACTIONS");
   let g=read(base);
   assert.deepEqual(g.flagsRound.scentChecks,[{viewerId:"a",targetId:"b"}]);
@@ -122,4 +122,26 @@ test("real end-round engine allocates remainder lottery, updates identical leade
   for(const id of ["a","b","c"]){const p=read(pp(id));assert.equal(p.sackBonus,expected.bonusById.get(id));assert.equal(p.lootShare,p.sackBonus);assert.equal(p.score,p.sackBonus);}
   assert.equal(read(pp("d")).score,0);
   assert.deepEqual(read(base).sackRemainderWinnerIds,expected.remainderWinnerIds);
+});
+
+test("actual fair runner can play a useful second card, but not a redundant prediction",async()=>{
+  setup("ACTIONS",{leadIndex:1,lootDeck:[{t:"Egg",v:1}]},{hand:[{name:"Nose for Trouble"},{name:"Nose for Trouble"},{name:"Scent Check"}],scoutPeek:{round:2,trackVersion:1,index:1,eventId:"HIDDEN_NEST",by:"a"}});
+  await run("ACTIONS","a");assert.equal(logs()[0].choice,"ACTION_Nose for Trouble");
+  seed(base,{...read(base),opsHoldUntilMs:0});await run("ACTIONS","b");
+  seed(base,{...read(base),opsHoldUntilMs:0});await run("ACTIONS","a");
+  assert.equal(logs().filter(x=>x.playerId==="a").at(-1).choice,"ACTION_Scent Check");
+  seed(base,{...read(base),opsHoldUntilMs:0});await run("ACTIONS","b");
+  seed(base,{...read(base),opsHoldUntilMs:0});await run("ACTIONS","a");
+  assert.equal(logs().filter(x=>x.playerId==="a").at(-1).choice,"ACTION_PASS");
+  assert.equal(logs().filter(x=>x.playerId==="a"&&x.choice==="ACTION_Nose for Trouble").length,1);
+});
+test("actual Pack Tinker -> Den Signal combo consumes two cards only when useful",async()=>{
+  setup("ACTIONS",{actionDiscardPile:[{uid:"signal",name:"Den Signal"}]},
+    {loot:[{t:"Prize Hen",v:3}],hand:[{name:"Pack Tinker"},{name:"Molting Mask"}],scoutPeek:{round:2,trackVersion:1,index:1,eventId:"DOG_CHARGE",by:"a"}});
+  await run("ACTIONS","a");assert.equal(logs()[0].choice,"ACTION_Pack Tinker");
+  assert.deepEqual(read(pp("a")).hand,[{name:"Den Signal"}]);
+  seed(base,{...read(base),opsHoldUntilMs:0});await run("ACTIONS","b");
+  seed(base,{...read(base),opsHoldUntilMs:0});await run("ACTIONS","a");
+  assert.equal(logs().filter(x=>x.playerId==="a").at(-1).choice,"ACTION_Den Signal");
+  assert.equal(read(base).flagsRound.denImmune.GREEN,true);
 });
