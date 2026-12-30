@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {buildFairPlayerView} from "../docs/js/bots/core/fairPlayerView.js";
 import {evaluateFairOptions,predictOtherDash} from "../docs/js/bots/core/fairStrategy.js";
-import {getFairAdvisorHint} from "../docs/js/bots/advisor/fairAdvisor.js";
+import {getFairAdvisorHint,collectAdvisorDecisionRows} from "../docs/js/bots/advisor/fairAdvisor.js";
 
 function fixture(phase="DECISION") {
   const track=["SHEEPDOG_PATROL","DEN_BLUE","DOG_CHARGE","DEN_RED","ROOSTER_CROW","HIDDEN_NEST","ROOSTER_CROW","DEN_GREEN","MAGPIE_SNITCH","DEN_YELLOW","SECOND_CHARGE","ROOSTER_CROW"];
@@ -79,4 +79,18 @@ test("finished and unavailable phases return no pick; raw game rejected",()=>{
   let a=fixture("END");a.game.status="finished";
   assert.equal(getFairAdvisorHint(a).def.pick,"WACHT");
   assert.throws(()=>evaluateFairOptions(a.game),/FairPlayerView/);
+});
+
+test("player decision-cache adapter retains history, strips private telemetry and cannot leak a current decision",()=>{
+  const a=fixture("DECISION");
+  const rows=[{round:1,phase:"DECISION",choice:"DECISION_LURK",playerId:"p",hand:["secret"],metrics:{nextEventIdUsed:"DEN_BLUE"}},
+    {round:3,phase:"DECISION",choice:"DECISION_DASH",playerId:"p",payload:{secret:"private"}},
+    {round:3,phase:"ACTIONS",choice:"ACTION_PASS",playerId:"p"}];
+  const clean=collectAdvisorDecisionRows(rows);
+  assert.deepEqual(clean,[{round:1,phase:"DECISION",playerId:"p",choice:"DECISION_LURK"},{round:3,phase:"DECISION",playerId:"p",choice:"DECISION_DASH"}]);
+  const x=getFairAdvisorHint({...a,actions:clean});
+  clean[1].choice="DECISION_BURROW";
+  assert.deepEqual(getFairAdvisorHint({...a,actions:clean}),x);
+  clean[0].choice="DECISION_DASH";
+  assert.notDeepEqual(getFairAdvisorHint({...a,actions:clean}),x);
 });

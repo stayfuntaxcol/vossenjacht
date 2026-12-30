@@ -43,3 +43,28 @@ Untouched validation seeds 201–300, compared against v1 using identical initia
 v3 increased mean per-player score by 8.8% (four seats) and 12.0% (seven seats), mean winner score by 24.9% and 20.3%, and mean raid length by 1.31 and 1.54 rounds. More danger is now tolerated, so capture rates rise from 12.8% to 20.5% and 16.0% to 21.4%; this is the trade-off, not an unconditional improvement. There were no stalls in these fair validation runs. v3 reaches a best observed score of 19 in four seats and 21 in seven seats. FORAGE also increases: 69→301 and 132→593. Choice of playstyle remains a gameplay design decision.
 
 The complete synthetic comparison and validation aggregates (600 + 400 attempted runs) are in benchmark-tuning-results.json. Reproduce v1 by running the same command from branch advisor/offline-benchmark, and v3 from advisor/tuned-fair-strategy with BENCH_SEED_START=201. Do not equate aggregate simulations with production performance or human enjoyment. End-to-end browser, Firestore rules, concurrency and human-play verification remain pending.
+
+## Browser smoke fixture (verified in isolated CI)
+
+The player-history listener now keeps a separate sanitized DECISION cache. Only the fair view determines whether a decision has become public. This avoids dropping all historic bot decisions from the human hint while preserving its secret-decision invariant.
+
+An optional Playwright project test exercises the actual player.html/player.js HINT entry point on a synthetic fixture. Requests are intercepted from repository files only; CDN imports are mapped to the memory store and auth shim, and all other origins are blocked. The fixture page is generated in the test and is not published in docs/. Art files can be absent; the test checks content and state, not artwork.
+
+In an environment with Node and a working Playwright Chromium installation:
+```sh
+npm install --no-save playwright
+npx playwright install chromium
+node --test tests/offline/player-smoke.test.mjs
+# or set CHROMIUM_PATH to an installed compatible browser executable
+```
+
+The local environment lacked a browser binary, so the isolated smoke ran on a GitHub-hosted CI runner. The first run exposed a real UI refresh defect: team SCOUT was missing until a game document changed when the player's snapshot loaded later. The player panel now refreshes after the viewer initially loads, changes Den or obtains personal SCOUT knowledge. The [second CI run](https://github.com/stayfuntaxcol/vossenjacht/actions/runs/52647740698) passed 25 unit tests, 6 runner/engine integration tests and 1 actual mobile-player Chromium DOM smoke test. Hidden-event/decision mutations leave the visible HINT unchanged; legal team SCOUT affects the advice; a pending event stays hidden until its reveal. The fixture blocks external requests and substitutes memory-only Firebase/auth, so this is not yet a live Firebase game or authenticated multiplayer test.
+
+### Rules to confirm before production
+
+- The existing Lead Fox Command Center renders current-round decisions from all player action logs before REVEAL. The fair advisor deliberately excludes these unless legally acquired through Scent Check. Confirm whether the Command Center is intentionally an exception to simultaneous secret decisions; if not, mask other players' choices until public reveal.
+- Human SHIFT does not deduct loot, while legacy bot SHIFT returns its highest-value loot card. Confirm whether this difference is intentional.
+- Sheepdog Charge text omits DASH as an exception, while the actual engine treats DASH as safe. Confirm the intended rule before changing the engine or card text.
+- Confirm whether prior shared knowledge acquired in a former Den remains valid after a color switch and whether a publicly announced SHIFT transfers a known event to its new slot. Current fair approach conservatively accepts active Den and personal version-matched SCOUT records, dropping stale track knowledge. Fair testing uses this explicit policy provisionally.
+
+No main merge or production rollout before agreement on rules and controlled actual UI verification.
