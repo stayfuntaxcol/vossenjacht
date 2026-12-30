@@ -458,31 +458,31 @@ async function ensureBurrowFlag(gameId, playerId) {
   });
 }
 
-async function applyOpsActionAndAdvanceTurn({ db, gameRef, actorId, isPass }) {
+async function applyOpsActionAndAdvanceTurn({ db, gameRef, actorId, isPass, expectedRound }) {
   const now = Date.now();
 
-  await runTransaction(db, async (tx) => {
+  return await runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef);
-    if (!snap.exists()) return;
+    if (!snap.exists()) return false;
 
     const g = snap.data();
-    if (g.phase !== "ACTIONS") return;
+    if (g.phase !== "ACTIONS" || (expectedRound!=null&&g.round!==expectedRound)) return false;
 
     const order = Array.isArray(g.opsTurnOrder) ? g.opsTurnOrder : [];
-    if (!order.length) return;
+    if (!order.length) return false;
 
     const idx = Number.isFinite(g.opsTurnIndex) ? g.opsTurnIndex : 0;
     const expected = order[idx];
 
     // ✅ alleen de speler die aan de beurt is mag iets doen
-    if (expected !== actorId) return;
+    if (expected !== actorId) return false;
 
     const opsLocked = !!g.flagsRound?.opsLocked;
     const target = Number(g.opsActiveCount || order.length);
     const passesNow = Number(g.opsConsecutivePasses || 0);
 
     // ✅ als OPS al klaar is: blokkeer alle nieuwe acties
-    if (opsLocked || passesNow >= target) return;
+    if (opsLocked || passesNow >= target) return false;
 
     const nextIdx = (idx + 1) % order.length;
 
@@ -504,6 +504,7 @@ async function applyOpsActionAndAdvanceTurn({ db, gameRef, actorId, isPass }) {
           }
         : {}),
     });
+    return true;
   });
 }
 
@@ -1831,7 +1832,7 @@ function renderHand() {
         : "Je hebt geen Action Cards in je hand.";
 
     if (btnHand) btnHand.disabled = true;
-    if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall);
+    if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall) || !!g.flagsRound?.opsLocked || globalThis.__VJ_OPS_ACTION_IN_FLIGHT__===true;
     return;
   }
 
@@ -1848,7 +1849,7 @@ function renderHand() {
     actionsStateText.textContent = `Jij bent aan de beurt – kies een kaart via HAND of kies PASS. Je hebt ${hand.length} kaart(en).`;
   }
 
-  if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall);
+  if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall) || !!g.flagsRound?.opsLocked || globalThis.__VJ_OPS_ACTION_IN_FLIGHT__===true;
 }
 
 function openHandModal() {
@@ -3312,6 +3313,7 @@ if (typeof arrayUnion === "function") {
 // Returns boolean: true = pass recorded, false = not (not your turn etc.)
 async function passAction() {
   if (!opsTryLock()) return false;
+  if(btnPass)btnPass.disabled=true;
 
   try {
     if (!gameRef || !playerRef) return false;
@@ -3337,8 +3339,8 @@ async function passAction() {
     const nextIndex = computeNextOpsIndex(game, lastPlayers || []);
     const newPasses = Number(game.opsConsecutivePasses || 0) + 1;
 
-    await applyOpsActionAndAdvanceTurn({ db, gameRef, actorId: playerId, isPass: true });
-
+    const accepted=await applyOpsActionAndAdvanceTurn({ db, gameRef, actorId: playerId, isPass: true, expectedRound:game.round });
+    if(!accepted)return false; // no phantom action log or misleading success feedback
     await safeLogMoveAction(game, player, "ACTION_PASS", "ACTIONS");
 
     try { setHost?.("pass", "PASS – je laat deze beurt voorbij gaan."); } catch {}
@@ -3350,6 +3352,7 @@ async function passAction() {
     return false;
   } finally {
     opsUnlock();
+    renderHand();
   }
 }
 
