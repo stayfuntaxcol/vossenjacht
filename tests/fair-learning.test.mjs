@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {CENTRAL_LEARNING_PROFILE} from "../docs/js/bots/core/centralLearningProfile.js";
 import assert from "node:assert/strict";
 import {completedDecisionRows,emptyLearningModel,updateLearningModel,normalizeLearningModel,learnedDashProbability} from "../docs/js/bots/core/learningModel.js";
 import {learningLobbyFields,rememberCompletedRaid,loadLearningState} from "../docs/js/bots/core/learningStore.js";
@@ -103,9 +104,9 @@ test("central mode keeps shared validated baseline separate from browser counts"
   assert.equal(local.advisorLearningSource,"local");
   assert.equal(local.advisorLearningModel.raids,1);
   assert.equal(global.advisorLearningSource,"central");
-  assert.equal(global.advisorLearningRevision,0);
-  assert.equal(global.advisorLearningModel.raids,0);
+  assert.equal(global.advisorLearningRevision,CENTRAL_LEARNING_PROFILE.revision);
+  assert.deepEqual(global.advisorLearningModel,CENTRAL_LEARNING_PROFILE.model);
   const v=buildFairPlayerView(current(global));
-  assert.equal(v.learningSource,"central");assert.equal(v.learningRevision,0);
-  assert.ok(getFairAdvisorHint(current(global)).commonBullets.some(s=>s.includes("startmodel")));
+  assert.equal(v.learningSource,"central");assert.equal(v.learningRevision,CENTRAL_LEARNING_PROFILE.revision);
+  assert.ok(getFairAdvisorHint(current(global)).commonBullets.some(s=>s.includes("revisie "+CENTRAL_LEARNING_PROFILE.revision)));
 });
