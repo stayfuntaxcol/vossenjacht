@@ -186,7 +186,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
 
   return freezeDeep({
     modelVersion:"fair-view-v1", phase, round, status, trackVersion:version, trackLength:count,
-    ...(learned?{learningModel:learned}:{}),
+    ...(learned?{learningModel:learned,learningSource:game.advisorLearningSource==="central"?"central":"local",learningRevision:game.advisorLearningSource==="central"&&finiteInt(game.advisorLearningRevision)?game.advisorLearningRevision:0}:{}),
     eventCursor:cursor, eventSlots:known, nextEvent:possibleEvents(slots,cursor),
     // Any unscouted future position is estimated by the same unordered legal bag.
     unseenEventEstimate:possibleEvents(slots,slots.findIndex(s=>s===null)),
