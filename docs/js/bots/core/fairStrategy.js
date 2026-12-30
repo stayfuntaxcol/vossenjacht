@@ -7,6 +7,14 @@ const STYLES={
   defensive:{risk:1.28,loot:0.94,info:1.22,attack:0.85},
   aggressive:{risk:0.82,loot:1.14,info:0.90,attack:1.2},
 };
+// DISC is a game-personality bias, not a hard restriction or a real-world diagnosis.
+const SHIFT_GAIN_SCALE=0.75; // offline calibration knob
+const SHIFT_PROFILES={
+  D:{gain:.95,stay:.38,attack:1.00,team:.15,intel:.22,uncertain:.35,distance:.06},
+  I:{gain:.90,stay:.42,attack:.65,team:.18,intel:.13,uncertain:.13,distance:.03},
+  S:{gain:1.05,stay:.30,attack:.15,team:.65,intel:.30,uncertain:.40,distance:.06},
+  C:{gain:1.10,stay:.18,attack:.45,team:.30,intel:.35,uncertain:.65,distance:.08},
+};
 const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
 const avg=(xs)=>xs.length?xs.reduce((a,b)=>a+b,0)/xs.length:0;
 const others=v=>v.playersPublic.filter(p=>p.id!==v.me.id&&p.inYard);
@@ -106,7 +114,7 @@ function informationValue(v,config) {
 }
 function moveCandidates(v,config) {
   if(!v.availability.move)return [];
-  const c=[], myRisk=risk(v,"LURK");
+  const c=[];
   const add=(choice,score,reason,params={})=>c.push({kind:"MOVE",key:choice+JSON.stringify(params),choice,score,risk:null,reason,params});
   if(v.lootDeckCount>0)add("SNATCH",DRAW_EV*config.loot,"Neem één buitkaart; directe eigen score zonder extra kaartinvestering.");
   if(v.actionDeckCount>0) {
@@ -123,23 +131,34 @@ function moveCandidates(v,config) {
     const sameDen=others(v).filter(p=>p.denColor===v.me.denColor).length;
     add("SCOUT",config.info*(Math.min(value,1.8)+.35+(v.me.lootPoints>=5?.25:0)+sameDen*.06),"Verken een nog onbekende positie; deel de kennis met je Den.",{position:target+1});
   }
-  // Common human/bot candidate: conservative SHIFT valuation until cost
-  // differences in engine rules are settled. Never scan hidden candidates.
-  if(!v.flags.lockEvents&&!v.flags.lockHead&&roundLeft(v)>0&&v.me.loot.length) {
-    const cost=Math.max(...v.me.loot.map(x=>x.points));
-    const knownAlternatives=v.eventSlots.flatMap((s,i)=>s&&i>v.eventCursor?[{s,i}]:[]);
+  // SHIFT is free in the fair strategy. Rank its strategic benefit against every
+  // other MOVE; no hard cooldown, payment, minimum loot or per-raid quota.
+  if(!v.flags.lockEvents&&!v.flags.lockHead&&roundLeft(v)>0) {
+    const profile=SHIFT_PROFILES[v.me.discProfile]||SHIFT_PROFILES.C;
+    const beforeDist=events(v), before=Math.max(...decisionCandidates(v,config,beforeDist).map(x=>x.score));
+    const exposure=v.me.lootPoints+.5*sackShare(v)+1;
+    const rivals=others(v).filter(p=>p.denColor!==v.me.denColor);
+    const team=others(v).filter(p=>p.denColor===v.me.denColor);
+    const intelCount=v.eventSlots.slice(v.eventCursor).filter(x=>x&&x.source!=="revealed").length;
+    const riskChange=(who,dist)=>(risk(v,"LURK",beforeDist,who)??.3)-(risk(v,"LURK",dist,who)??.3);
     let best=null;
-    for(const {s,i} of knownAlternatives){
-      const alt=risk(v,"LURK",[{eventId:s.eventId,probability:1}]);
-      const benefit=(myRisk??.3)-(alt??.3);
-      const score=benefit*(v.me.lootPoints+1)*config.risk-cost;
-      if(!best||score>best.score)best={i,score};
+    for(let i=v.eventCursor+1;i<v.trackLength;i++){
+      const slot=v.eventSlots[i];
+      if(slot?.source==="revealed")continue;
+      const dist=slot?[{eventId:slot.eventId,probability:1}]:(v.unseenEventEstimate?.events||[]);
+      const after=Math.max(...decisionCandidates(v,config,dist).map(x=>x.score));
+      const selfGain=after-before, stayGain=riskChange(v.me,dist)*exposure;
+      const rivalPressure=-avg(rivals.map(p=>riskChange(p,dist)))*(2+.15*v.me.lootPoints);
+      const teamSafety=avg(team.map(p=>riskChange(p,dist)))*(2+.15*v.me.lootPoints);
+      const disruption=profile.intel*intelCount*(1+.2*team.length);
+      const uncertainty=slot?0:profile.uncertain;
+      const benefit=profile.gain*selfGain+profile.stay*stayGain+profile.attack*rivalPressure+profile.team*teamSafety;
+      const score=SHIFT_GAIN_SCALE*benefit-disruption-uncertainty-profile.distance*(i-v.eventCursor)-.10;
+      if(!best||score>best.score)best={i,score,selfGain,stayGain,rivalPressure,teamSafety,disruption,uncertainty,known:!!slot};
     }
-    if(!best){
-      const score=nextKnown(v)&&myRisk===1?(v.me.lootPoints+1)*.45*config.risk-cost:-cost;
-      best={i:v.eventCursor+1,score};
-    }
-    add("SHIFT",best.score,"Wissel verwachte dreiging af tegen de opgeofferde buit; onbekende posities blijven onbekend.",{positions:[v.eventCursor+1,best.i+1],estimatedCost:cost});
+    if(best)add("SHIFT",best.score,
+      `Gratis SHIFT (${v.me.discProfile||"C"}): weeg veiligheid, druk op rivalen en verlies van SCOUT-kennis af tegen de andere MOVE-keuzes. ${best.known?"Doelpositie legaal bekend.":"Doelpositie onbekend; gebruik openbare kansverdeling."}`,
+      {positions:[v.eventCursor+1,best.i+1],estimatedCost:0,expectedUtilityGain:best.selfGain,stayGain:best.stayGain,rivalPressure:best.rivalPressure,teamSafety:best.teamSafety,intelDisruption:best.disruption,uncertainty:best.uncertainty,discProfile:v.me.discProfile});
   }
   if(!c.length && !v.flags.scatter) {
     const repeat=Array.from({length:Math.max(0,v.trackLength-v.eventCursor)},(_,i)=>v.eventCursor+i)
@@ -232,4 +251,4 @@ export function explainOption(v,x) {
   }
   return x.reason;
 }
-export const FAIR_STRATEGY_VERSION="fair-heuristic-v3";
+export const FAIR_STRATEGY_VERSION="fair-heuristic-v4";

@@ -5,6 +5,7 @@ on:
       - advisor/player-smoke
       - advisor/rule-clarifications
       - advisor/lead-privilege
+      - advisor/disc-free-shift
 permissions:
   contents: read
 jobs:
@@ -32,3 +33,7 @@ jobs:
       - name: Offline SHIFT comparison (matched seeds)
         if: github.ref_name == 'advisor/rule-clarifications' || github.ref_name == 'advisor/lead-privilege'
         run: node tests/offline/shift-experiment.mjs 100
+
+      - name: DISC SHIFT calibration (matched seeds)
+        if: github.ref_name == 'advisor/disc-free-shift'
+        run: BENCH_SEED_START=401 node tests/offline/disc-shift-benchmark.mjs 100 .75

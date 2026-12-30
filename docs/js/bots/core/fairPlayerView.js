@@ -183,6 +183,8 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
   return freezeDeep({
     modelVersion:"fair-view-v1", phase, round, status, trackVersion:version, trackLength:count,
     eventCursor:cursor, eventSlots:known, nextEvent:possibleEvents(slots,cursor),
+    // Any unscouted future position is estimated by the same unordered legal bag.
+    unseenEventEstimate:possibleEvents(slots,slots.findIndex(s=>s===null)),
     roosterSeen:revealedSlots.filter(s=>s?.eventId==="ROOSTER_CROW").length,
     leadFoxId, flags, lootDeckCount, actionDeckCount, sackCount:array(game.sack).length,
     me:{...own,denColor,loot,lootPoints:loot.reduce((sum,c)=>sum+c.points,0),hand,

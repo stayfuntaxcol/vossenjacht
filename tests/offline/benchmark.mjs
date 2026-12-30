@@ -72,6 +72,7 @@ async function runRaid(seedValue,n,fair){
   return {seed:seedValue,n,mode:fair?"fair":"legacy",error,finished:g.status==="finished",rounds:g.round,
     players:players.map(p=>({id:p.id,score:p.score??null,dashed:!!p.dashed,caught:!!p.caught,bonus:p.sackBonus??0})),
     moves:logs.filter(x=>x.kind==="BOT_MOVE").map(x=>x.choice),
+    moveRows:logs.filter(x=>x.kind==="BOT_MOVE").map(x=>({choice:x.choice,disc:x.discProfile||"UNKNOWN",round:x.round})),
     decisions:logs.filter(x=>x.kind==="BOT_DECISION").map(x=>x.choice),
     ops:logs.filter(x=>x.kind==="BOT_OPS").map(x=>x.choice),
     fairAudits:logs.filter(x=>x.fairAudit).length};
@@ -80,7 +81,10 @@ function summarize(results) {
   const valid=results.filter(x=>x.finished&&!x.error),players=valid.flatMap(x=>x.players),score=players.map(p=>p.score);
   const mean=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
   const count=(arr)=>arr.reduce((m,x)=>(m[x]=(m[x]||0)+1,m),{});
-  return {runs:results.length,finished:valid.length,stalls:results.length-valid.length,errors:results.filter(x=>x.error).slice(0,3).map(x=>({seed:x.seed,error:x.error.split("\n")[0]})),
+  const rows=valid.flatMap(r=>r.moveRows);const shiftByDisc=Object.fromEntries(["D","I","S","C"].map(d=>{const a=rows.filter(x=>x.disc===d),shifts=a.filter(x=>x.choice==="MOVE_SHIFT").length;return [d,{moves:a.length,shifts,rate:a.length?shifts/a.length:0}]}));
+  const shiftCounts=valid.map(r=>r.moves.filter(m=>m==="MOVE_SHIFT").length);
+  const multipleShiftRounds=valid.reduce((sum,r)=>sum+Object.values(count(r.moveRows.filter(m=>m.choice==="MOVE_SHIFT").map(m=>m.round))).filter(n=>n>1).length,0);
+  return {shiftByDisc,raidsWithShift:shiftCounts.filter(n=>n>0).length,maxShiftsInRaid:Math.max(0,...shiftCounts),multipleShiftRounds,runs:results.length,finished:valid.length,stalls:results.length-valid.length,errors:results.filter(x=>x.error).slice(0,3).map(x=>({seed:x.seed,error:x.error.split("\n")[0]})),
     stallReasons:count(results.filter(x=>x.error).map(x=>x.error.split("\n")[0].replace(/^Error: /,"").replace(/seat\d+ /,"").replace(/r\d+ /,""))),
     meanRounds:mean(valid.map(r=>r.rounds)),meanScore:mean(score),meanWinnerScore:mean(valid.map(r=>Math.max(...r.players.map(p=>p.score)))),maxScore:score.length?Math.max(...score):null,
     caught:players.filter(p=>p.caught).length,dashed:players.filter(p=>p.dashed).length,players:players.length,

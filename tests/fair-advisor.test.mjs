@@ -102,3 +102,19 @@ test("Lead Fox human HINT uses already submitted current decisions but never the
   [a.game.eventTrack[2],a.game.eventTrack[9]]=[a.game.eventTrack[9],a.game.eventTrack[2]];
   assert.deepEqual(getFairAdvisorHint(a),y);
 });
+
+test("free DISC SHIFT has no loot prerequisite and uses only legal distributions",()=>{
+  const results=[];
+  for(const color of ["RED","YELLOW","GREEN","BLUE"]){
+    const a=fixture("MOVE");a.me.color=color;a.me.loot=[];
+    know(a,"DOG_CHARGE");
+    const x=evaluate(a).options.find(o=>o.choice==="SHIFT");
+    assert.ok(x);assert.equal(x.params.estimatedCost,0);
+    assert.ok(Number.isFinite(x.score));
+    const altered=structuredClone(a);[altered.game.eventTrack[4],altered.game.eventTrack[9]]=[altered.game.eventTrack[9],altered.game.eventTrack[4]];
+    assert.deepEqual(evaluate(altered),evaluate(a));
+    results.push(x.score);
+    a.game.flagsRound.lockEvents=true;assert.ok(!evaluate(a).options.some(o=>o.choice==="SHIFT"));
+  }
+  assert.ok(new Set(results).size>1,"DISC profiles must affect the evaluation");
+});
