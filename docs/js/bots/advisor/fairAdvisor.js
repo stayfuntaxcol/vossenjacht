@@ -18,9 +18,9 @@ function riskLabel(o) {return o?.risk==null?"ONBEKEND":o.risk>=.55?"HOOG":o.risk
 function section(v,ranked,style) {
   const best=ranked.options[0],alt=ranked.options[1];
   return {pick:label(v,best),riskLabel:riskLabel(best),bullets:[
-    ...(v.learningModel?[style==="defensive"?"Doel: buit behouden, risico beperken en zekerheid zoeken.":"Doel: meer buit en tactisch voordeel, met afgewogen extra risico."]:[]),
     explainOption(v,best),
     ...(alt?[(alt.kind==="ACTIONS"&&alt.choice==="PLAY"&&alt.score<.15?"Niet aanbevolen: ":"Alternatief: ")+label(v,alt)+". "+(v.learningModel?explainOption(v,alt):alt.reason)]:[]),
+    ...(v.learningModel?[style==="defensive"?"Doel: buit behouden, risico beperken en zekerheid zoeken.":"Doel: meer buit en tactisch voordeel, met afgewogen extra risico."]:[]),
   ]};
 }
 // The player cache historically retained only ACTIONS. Keep a separate,
