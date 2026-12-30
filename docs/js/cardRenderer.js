@@ -41,6 +41,7 @@ const PLAYER_NAME_ART = {
   lieke: "./assets/card_player_lieke.png",
   gj: "./assets/card_player_gj.png",
   johanna: "./assets/card_player_johanna.png",
+  klaus: "./assets/card_player_klaus.png",
   matthias: "./assets/card_player_matthias.png",
   vis: "./assets/card_player_vis.png",
   hut: "./assets/card_player_hut.png",
