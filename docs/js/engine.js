@@ -13,6 +13,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
 import { getEventById } from "./cards.js";
+import { resolveLeadFoxId } from "./bots/core/fairPlayerView.js";
 import { addLog } from "./log.js";
 
 const db = getFirestore();
@@ -488,15 +489,8 @@ function markCaught(p) {
 function pickLeadFromBase(game, base) {
   if (!Array.isArray(base) || !base.length) return null;
 
-  const leadId = String(game?.leadFoxId || "");
-  if (leadId) {
-    const found = base.find((p) => String(p?.id || "") === leadId);
-    if (found) return found;
-  }
-
-  const idxRaw = typeof game?.leadIndex === "number" ? game.leadIndex : 0;
-  const idx = ((idxRaw % base.length) + base.length) % base.length;
-  return base[idx] || base[0];
+  const leadId=resolveLeadFoxId(game,base);
+  return base.find(p=>p.id===leadId)||null;
 }
 
 function normalizeColorKey(c) {
