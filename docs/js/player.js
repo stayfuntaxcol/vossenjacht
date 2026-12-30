@@ -4,7 +4,7 @@
 
 // BOTS HINTS
 import { getAdvisorHint as getLegacyAdvisorHint } from "./bots/advisor/advisorBot.js";
-import { getFairAdvisorHint } from "./bots/advisor/fairAdvisor.js";
+import { collectAdvisorDecisionRows, getFairAdvisorHint } from "./bots/advisor/fairAdvisor.js";
 import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
 import { showHint } from "./ui/hintOverlay.js";
 
@@ -58,7 +58,7 @@ function rememberFairScentObservation(game,targetId,observed) {
 function isFairHint(game) { return fairHintRequested || game?.advisorMode === "fair"; }
 function getAdvisorHint(input) {
   return isFairHint(input.game)
-    ? getFairAdvisorHint({...input,observations:fairScentObservations})
+    ? getFairAdvisorHint({...input,actions:[...(input.actions||[]),...lastFairDecisionActions],observations:fairScentObservations})
     : getLegacyAdvisorHint(input);
 }
 
@@ -68,6 +68,7 @@ let lastGame = null;
 let lastMe = null;
 let lastPlayers = [];
 let lastActions = [];
+let lastFairDecisionActions = [];
 
 // ===== EARLY STATE (avoid TDZ when listeners fire before full init) =====
 let gameRef = null;
@@ -149,6 +150,9 @@ async function boot() {
     (qs) => {
       const rows = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
 
+      // Preserve only decision-history fields for the fair view; it excludes
+      // current-round hidden decisions until actual REVEAL. No raw metrics/hand.
+      lastFairDecisionActions = collectAdvisorDecisionRows(rows);
       lastActions = rows
         .filter((e) => String(e.phase || "").toUpperCase() === "ACTIONS")
         .map((e) => {
