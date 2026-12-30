@@ -1,6 +1,8 @@
 // Fair information boundary for the shared Advisor / fair bots.
 // No Firebase dependency. Never pass the original game/player/actions to fair scoring.
 // This is an algorithmic boundary, not a server-side anti-cheat mechanism.
+import { getCurrentScoutRecords, trackVersionOf } from "./scoutKnowledge.js";
+
 const COLORS = Object.freeze(["RED", "YELLOW", "GREEN", "BLUE"]);
 const DISC = Object.freeze({RED:"D", YELLOW:"I", GREEN:"S", BLUE:"C"});
 const DECISIONS = Object.freeze(["LURK", "BURROW", "DASH"]);
@@ -70,36 +72,6 @@ function currentRevealedSlots(game, count) {
       ? { index, eventId:game.eventTrack[index], source:"revealed" }
       : null);
 }
-function scoutEntry(raw, n, round, version) {
-  if (!raw || Number(raw.round) !== round || !validEvent(raw.eventId)) return null;
-  const idx = finiteInt(raw.index) ? raw.index : finiteInt(raw.pos) && raw.pos > 0 ? raw.pos-1 : -1;
-  if (idx < 0 || idx >= n) return null;
-  // Fail closed on old cache entries until writers include a version.
-  // Version changes must be applied on every mutation of the future track.
-  if (!finiteInt(raw.trackVersion) || raw.trackVersion !== version) return null;
-  return {index:idx,eventId:raw.eventId,trackVersion:version,
-    by:str(raw.by || raw.playerId), atMs:int(raw.atMs)};
-}
-function readScoutSlots(game, me, n, round, version) {
-  const entries = [];
-  const own = scoutEntry(me?.scoutPeek,n,round,version);
-  if (own && (!own.by || own.by === idOf(me))) entries.push({...own,source:"ownScout"});
-  const den = color(me);
-  // Human canonical shared format, only current Den. No fallback to bot/admin cache.
-  const team = den ? game.denIntel?.[den] : null;
-  for (const e of Object.values(team?.scouts || {})) {
-    const known = scoutEntry(e,n,round,version);
-    if (known) entries.push({...known,source:"teamScout"});
-  }
-  const slots = new Map(), conflicts = new Set();
-  for (const entry of entries) {
-    const prior = slots.get(entry.index);
-    if (prior && prior.eventId !== entry.eventId) conflicts.add(entry.index);
-    else if (!prior || entry.source === "ownScout") slots.set(entry.index, entry);
-  }
-  for (const idx of conflicts) slots.delete(idx);
-  return slots;
-}
 function publicHistory(actions, round, phase, revealedCount) {
   // Past decisions only. Current round is private until actual REVEAL.
   // No raw payload, hand, analytics, risk metrics or current action logs.
@@ -160,14 +132,14 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
   const round = int(game.round);
   const myId = idOf(me);
   const denColor = color(me);
-  const version = int(game.eventTrackVersion);
+  const version = trackVersionOf(game);
   const count = array(game.eventTrack).length;
   const revealedSlots = currentRevealedSlots(game,count);
   // Use last contiguous revealed slot, rather than the engine's pre-reveal cursor.
   const nextIndex = revealedSlots.findIndex(slot=>slot===null);
   const cursor = nextIndex<0 ? count : nextIndex;
   const revealedCount = revealedSlots.filter(Boolean).length;
-  const scoutSlots = readScoutSlots(game,me,count,round,version);
+  const scoutSlots = new Map(getCurrentScoutRecords(game,me).filter(x=>validEvent(x.eventId)).map(s=>[s.index,s]));
   const slots = revealedSlots.map((r,i)=>r || scoutSlots.get(i) || null);
   const flags = visibleFlags(game.flagsRound,myId);
   const publicPlayers = array(players).map(publicPlayer).filter(p=>p.id);
@@ -178,7 +150,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
   const hand = ownHand(me.hand);
   const moved = array(game.movedPlayerIds).includes(myId);
   const opsOrder = array(game.opsTurnOrder);
-  const opsTurnId = str(opsOrder[int(game.opsTurnIndex) % Math.max(1,opsOrder.length)]);
+  const opsTurnId = str(opsOrder[int(game.opsTurnIndex)]);
   const status = str(game.status);
   const participating = !!myId && active(me) && status==="round";
   const alreadyDecided = decision(me.decision);

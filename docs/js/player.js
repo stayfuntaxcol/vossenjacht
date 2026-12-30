@@ -4,6 +4,7 @@
 
 // BOTS HINTS
 import { getAdvisorHint } from "./bots/advisor/advisorBot.js";
+import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
 import { showHint } from "./ui/hintOverlay.js";
 
 // Engine hooks
@@ -898,76 +899,9 @@ function normalizeDenKey(c) {
 function getPlayerDenKey(p) {
   return normalizeDenKey(p?.color || p?.denColor || p?.den || "");
 }
-function getDenIntelEntry(game, denKey) {
-  if (!game || !denKey) return null;
-  const di = game.denIntel || {};
-  return di[denKey] || di[denKey.toLowerCase()] || null;
-}
-
-// Returns newest-first list of team scouts for *your* den in the current round.
-// Supports both new map format (denIntel.RED.scouts["3"] = {...}) and legacy single object.
+// Viewer-specific versioned team/own intel; no hidden-track comparisons.
 function getTeamScoutsThisRound(game, player) {
-  const roundNow = Number(game?.round || 0);
-  const denKey = getPlayerDenKey(player);
-  const entry = getDenIntelEntry(game, denKey);
-  if (!entry) return [];
-
-  const out = [];
-
-  // NEW format: entry.scouts = { "1": {...}, "2": {...} }
-  const scoutsObj = entry.scouts && typeof entry.scouts === "object" ? entry.scouts : null;
-  if (scoutsObj) {
-    for (const [posKey, v] of Object.entries(scoutsObj)) {
-      if (!v) continue;
-      const rr = Number(v.round ?? entry.round ?? 0);
-      if (rr !== roundNow) continue;
-
-      const posN = Number(v.pos ?? posKey ?? null);
-      const pos = Number.isFinite(posN) ? posN : null;
-      const idx =
-        typeof v.index === "number"
-          ? v.index
-          : pos != null
-            ? pos - 1
-            : null;
-
-      out.push({
-        round: rr,
-        pos,
-        index: idx,
-        eventId: v.eventId || null,
-        by: v.by || v.playerId || null,
-        byName: v.byName || v.playerName || "",
-        atMs: Number(v.atMs || v.at || 0) || 0,
-      });
-    }
-  }
-
-  // Legacy format: entry = {round,index,eventId,by,...}
-  if (typeof entry.eventId === "string" && Number(entry.round ?? 0) === roundNow) {
-    const posN = Number(entry.pos ?? (typeof entry.index === "number" ? entry.index + 1 : NaN));
-    const pos = Number.isFinite(posN) ? posN : null;
-    const idx =
-      typeof entry.index === "number"
-        ? entry.index
-        : pos != null
-          ? pos - 1
-          : null;
-
-    out.push({
-      round: roundNow,
-      pos,
-      index: idx,
-      eventId: entry.eventId,
-      by: entry.by || entry.playerId || null,
-      byName: entry.byName || entry.playerName || "",
-      atMs: Number(entry.atMs || entry.at || 0) || 0,
-    });
-  }
-
-  // newest first
-  out.sort((a, b) => (b.atMs || 0) - (a.atMs || 0));
-  return out;
+  return getCurrentScoutRecords(game, { ...player, id: playerId });
 }
 
 function renderEventCardInto(container, ev, opts = {}) {
@@ -1638,7 +1572,7 @@ function renderGame() {
   let label = "";
   let byLine = "";
 
-  if (g.phase === "REVEAL" && g.currentEventId) {
+  if (isCurrentEventPublic(g)) {
     ev = getEventById(g.currentEventId);
     label = "Actueel Event (REVEAL)";
   } else if (latestTeamScout && latestTeamScout.eventId) {
@@ -1651,20 +1585,6 @@ function renderGame() {
           : "?";
     label = `TEAM SCOUT – positie ${posShow}`;
     byLine = latestTeamScout.byName ? `gescout door ${latestTeamScout.byName}` : "";
-  } else if (
-    currentPlayer &&
-    currentPlayer.scoutPeek &&
-    typeof currentPlayer.scoutPeek.index === "number" &&
-    currentPlayer.scoutPeek.round === (g.round || 0)
-  ) {
-    // fallback (oude data): alleen jouw persoonlijke scoutPeek
-    const peek = currentPlayer.scoutPeek;
-    const track = g.eventTrack || [];
-    const idx = peek.index;
-    if (idx >= 0 && idx < track.length && track[idx] === peek.eventId) {
-      ev = getEventById(peek.eventId);
-      label = `SCOUT preview – positie ${idx + 1}`;
-    }
   }
 
   if (ev && eventCurrentDiv) {
@@ -2881,41 +2801,35 @@ async function performScout() {
   }
 
   const idx = pos - 1;
-  const eventId = track[idx];
-  const ev = getEventById(eventId);
-
-  alert(`Je scout Event #${pos}: ` + (ev ? ev.title : eventId || "Onbekend event"));
-
-  const roundNow = Number(game.round || 0);
-  const denKey = getPlayerDenKey(player);
-  const shared = {
-    round: roundNow,
-    pos,
-    index: idx,
-    eventId,
-    by: playerId,
-    byName: player?.name || "",
-    atMs: Date.now(),
-  };
-
-  // ✅ 1) persoonlijke cache (handig als je alleen speelt / legacy)
-  // ✅ 2) team-shared intel op game doc (zelfde DEN)
-  const gameUpdate = { movedPlayerIds: arrayUnion(playerId) };
-  if (denKey) {
-    gameUpdate[`denIntel.${denKey}.scouts.${pos}`] = shared;
-    gameUpdate[`denIntel.${denKey}.last`] = shared;
+  let shared;
+  try {
+    shared = await runTransaction(db, async tx => {
+      const currentGameSnap = await tx.get(gameRef);
+      const currentPlayerSnap = await tx.get(playerRef);
+      if (!currentGameSnap.exists() || !currentPlayerSnap.exists()) throw new Error("Spel niet beschikbaar.");
+      const current = currentGameSnap.data();
+      const p = { ...currentPlayerSnap.data(), id: playerId };
+      const nowFlags = mergeRoundFlags(current);
+      if (current.round !== game.round || !canMoveNow(current,p) || nowFlags.scatter) throw new Error("Deze MOVE is niet meer beschikbaar.");
+      const blocked = Array.isArray(nowFlags.noPeek) ? nowFlags.noPeek : [];
+      if (blocked.includes(pos)) throw new Error("Deze positie kan niet meer worden gescout.");
+      const eventId = current.eventTrack?.[idx];
+      if (!eventId) throw new Error("Deze eventpositie is niet beschikbaar.");
+      const record = makeScoutRecord({game:current,player:p,index:idx,eventId});
+      tx.update(playerRef, { scoutPeek:record });
+      tx.update(gameRef, { movedPlayerIds:arrayUnion(playerId), ...scoutWriteFields(record,p) });
+      return {record, denKey:getPlayerDenKey(p)};
+    });
+  } catch (e) {
+    alert(e?.message || "SCOUT kon niet worden uitgevoerd.");
+    return;
   }
+  const {record, denKey} = shared;
+  const ev = getEventById(record.eventId);
+  alert("Je scout Event #" + pos + ": " + (ev?.title || record.eventId));
+  await logMoveAction(game, player, "MOVE_SCOUT_" + pos, "MOVE", {pos,eventId:record.eventId,denKey,trackVersion:record.trackVersion});
+  setActionFeedback("SCOUT: event #" + pos + " is nu gedeeld met jouw Den (" + (denKey || "?") + ").");
 
-  await Promise.all([
-    updateDoc(playerRef, { scoutPeek: shared }),
-    updateDoc(gameRef, gameUpdate),
-  ]);
-
-  await logMoveAction(game, player, `MOVE_SCOUT_${pos}`, "MOVE", { pos, eventId, denKey });
-
-  setActionFeedback(
-    `SCOUT: event #${pos} is nu gedeeld met jouw Den (${denKey || "?"}).`
-  );
 }
 
 async function performShift() {
@@ -2977,12 +2891,24 @@ async function performShift() {
     return;
   }
 
-  [track[i1], track[i2]] = [track[i2], track[i1]];
-
-  await updateDoc(gameRef, {
-    eventTrack: track,
-    movedPlayerIds: arrayUnion(playerId),
-  });
+  try {
+    await runTransaction(db, async tx => {
+      const currentGameSnap = await tx.get(gameRef);
+      const currentPlayerSnap = await tx.get(playerRef);
+      if (!currentGameSnap.exists() || !currentPlayerSnap.exists()) throw new Error("Spel niet beschikbaar.");
+      const current = currentGameSnap.data();
+      const p = currentPlayerSnap.data();
+      if (current.round !== game.round || !canMoveNow(current,p) || mergeRoundFlags(current).lockEvents) throw new Error("Deze SHIFT is niet meer beschikbaar.");
+      const freshTrack = [...(current.eventTrack || [])];
+      const cursor = Number(current.eventIndex || 0);
+      if (i1 < cursor || i2 < cursor || i1 >= freshTrack.length || i2 >= freshTrack.length) throw new Error("Deze eventposities kunnen niet worden gewisseld.");
+      [freshTrack[i1],freshTrack[i2]] = [freshTrack[i2],freshTrack[i1]];
+      tx.update(gameRef, {eventTrack:freshTrack,eventTrackVersion:trackVersionOf(current)+1,movedPlayerIds:arrayUnion(playerId)});
+    });
+  } catch (e) {
+    alert(e?.message || "SHIFT kon niet worden uitgevoerd.");
+    return;
+  }
 
   await logMoveAction(game, player, `MOVE_SHIFT_${pos1}<->${pos2}`, "MOVE", { pos1, pos2 });
 
@@ -4055,3 +3981,4 @@ console.log("[advisor] hint object:", hint);
   console.warn("[HINT] btnHint niet gevonden in DOM");
 }
 });
+

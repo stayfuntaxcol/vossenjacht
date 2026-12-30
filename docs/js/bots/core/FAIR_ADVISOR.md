@@ -31,3 +31,11 @@ node --test tests/fair-player-view.test.mjs
 ```
 
 Tests cover hidden-order/variant invariance, private hands/loot/current decisions, pending REVEAL, current/other Den and own scout, staleness/conflicts, probability normalization and explicit Scent Check permission. No Firebase reads or writes are needed. Fixtures are synthetic.
+
+## Phase 2 — versioned Den knowledge
+
+On the separate stacked branch, `scoutKnowledge.js` is shared by the player UI, bot SCOUT writer and fair view. Human SCOUT and SHIFT use transaction-fresh state and atomically update move, track version or SCOUT record; bot SCOUT publishes into the same canonical Den slots and bot SHIFT increments trackVersion. Existing engine and bot Kick Up Dust already increment the track version. The host initializes a new track version. Stale knowledge is discarded rather than checked against the real track. The player panel no longer displays the actual pending event until the host marks that slot revealed. Legitimate SCOUT is retained through non-mutating flags such as Scatter; visibility currently follows current Den plus direct personal knowledge in that same round. Clarify whether the intended game rules retain past team knowledge or remap a known public swap before extending this policy.
+
+The current legacy bot strategy continues its existing behavior: its old `knownUpcomingEvents` and global noPeek toggles are not promoted to fair inputs. Human and bot SHIFT costs and card effect differences are **separate rule decisions**, not silently changed. Human and bot KUD versioned invalidation is now consistent for fair knowledge, even if legacy peek flags differ. The new fair view is not yet a production HINT or bot integration.
+
+Tests: `node --test tests/*.test.mjs` (includes canonical cross-team SCOUT and stale-version tests). The test suite is synthetic and source syntax was checked; live Firebase/browser play on the branch remains to be verified.

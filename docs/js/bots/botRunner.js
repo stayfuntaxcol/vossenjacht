@@ -2,6 +2,7 @@
 // Autonomous bots for VOSSENJACHT (smart OPS flow + threat-aware decisions)
 
 import { getEventFacts, getActionFacts } from "./aiKit.js";
+import { makeScoutRecord, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
 import { getActionDefByName } from "../cards.js";
 import { comboScore } from "./actionComboMatrix.js";
 import {
@@ -2384,7 +2385,7 @@ if (share && denColor) {
         const nextKnown = [eventId, ...knownUpcomingEvents.filter((x) => String(x) !== eventId)].slice(0, 2);
         // store scoutPeek too (same shape as player) for debugging/UI if needed
         p._scoutUpdate = {
-          scoutPeek: { round: Number(g.round || 0), index: i0, eventId },
+          scoutPeek: makeScoutRecord({game:g,player:{...p,id:botId},index:i0,eventId}),
           knownUpcomingEvents: nextKnown,
         };
         did.detail = `#${pos}=${eventId}`;
@@ -2468,7 +2469,9 @@ if (share && denColor) {
     const gUpdate = { actionDeck, lootDeck, movedPlayerIds: [...new Set([...moved, botId])] };
     if (g && Array.isArray(g._shiftTrack)) {
       gUpdate.eventTrack = g._shiftTrack;
+      gUpdate.eventTrackVersion = trackVersionOf(g) + 1;
     }
+    if (p?._scoutUpdate?.scoutPeek) Object.assign(gUpdate, scoutWriteFields(p._scoutUpdate.scoutPeek,{...p,id:botId}));
     tx.update(gRef, gUpdate);
 
     const botAfter = { ...p, hand, loot };
@@ -3621,4 +3624,5 @@ export async function addBotToCurrentGame({ db, gameId, denColors = ["RED", "BLU
 
   await updateDoc(gRef, { botsEnabled: true, actionDeck });
 }
+
 
