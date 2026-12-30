@@ -36,4 +36,4 @@ jobs:
 
       - name: DISC SHIFT calibration (matched seeds)
         if: github.ref_name == 'advisor/disc-free-shift'
-        run: node tests/offline/disc-shift-benchmark.mjs 100
+        run: BENCH_SEED_START=401 node tests/offline/disc-shift-benchmark.mjs 100 .75
