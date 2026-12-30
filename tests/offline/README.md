@@ -44,7 +44,7 @@ v3 increased mean per-player score by 8.8% (four seats) and 12.0% (seven seats),
 
 The complete synthetic comparison and validation aggregates (600 + 400 attempted runs) are in benchmark-tuning-results.json. Reproduce v1 by running the same command from branch advisor/offline-benchmark, and v3 from advisor/tuned-fair-strategy with BENCH_SEED_START=201. Do not equate aggregate simulations with production performance or human enjoyment. End-to-end browser, Firestore rules, concurrency and human-play verification remain pending.
 
-## Browser smoke fixture (pending execution)
+## Browser smoke fixture (verified in isolated CI)
 
 The player-history listener now keeps a separate sanitized DECISION cache. Only the fair view determines whether a decision has become public. This avoids dropping all historic bot decisions from the human hint while preserving its secret-decision invariant.
 
@@ -58,7 +58,7 @@ node --test tests/offline/player-smoke.test.mjs
 # or set CHROMIUM_PATH to an installed compatible browser executable
 ```
 
-This optional test is **not yet verified**: the development environment has a Chromium wrapper but not its browser binary, and its cloud browser couldn't reach the temporary local fixture. Source syntax and 25 unit + 6 runner/engine integration tests passed. No live Firebase game or authenticated browser test was performed.
+The local environment lacked a browser binary, so the isolated smoke ran on a GitHub-hosted CI runner. The first run exposed a real UI refresh defect: team SCOUT was missing until a game document changed when the player's snapshot loaded later. The player panel now refreshes after the viewer initially loads, changes Den or obtains personal SCOUT knowledge. The [second CI run](https://github.com/stayfuntaxcol/vossenjacht/actions/runs/52647740698) passed 25 unit tests, 6 runner/engine integration tests and 1 actual mobile-player Chromium DOM smoke test. Hidden-event/decision mutations leave the visible HINT unchanged; legal team SCOUT affects the advice; a pending event stays hidden until its reveal. The fixture blocks external requests and substitutes memory-only Firebase/auth, so this is not yet a live Firebase game or authenticated multiplayer test.
 
 ### Rules to confirm before production
 
