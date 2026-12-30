@@ -118,3 +118,11 @@ test("free DISC SHIFT has no loot prerequisite and uses only legal distributions
   }
   assert.ok(new Set(results).size>1,"DISC profiles must affect the evaluation");
 });
+
+test("Follow the Tail is not recommended blind, especially across different Dens",()=>{
+  const a=fixture("ACTIONS");a.me.hand=[{name:"Follow the Tail"}];
+  const options=evaluate(a).options;
+  assert.equal(options[0].choice,"PASS");
+  const x=options.find(o=>o.cardName==="Follow the Tail");assert.ok(x);assert.equal(x.params.sameDen,false);
+  assert.match(x.reason,/Andere Den/);
+});

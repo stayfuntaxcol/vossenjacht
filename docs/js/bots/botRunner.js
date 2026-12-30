@@ -4,7 +4,7 @@
 import { getEventFacts, getActionFacts } from "./aiKit.js";
 import { resolveLeadFoxId, orderLeadLast } from "./core/fairPlayerView.js";
 import { makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
-import { isFairBotMode, selectFairBotOption, botOpsPlayFromOption, authorizedBotScentObservations, rememberPublicBotHistory } from "./core/fairBotPolicy.js";
+import { isFairBotMode, selectFairBotOption, botOpsPlayFromOption, authorizedBotScentObservations, chooseFairDecisionActor, rememberPublicBotHistory } from "./core/fairBotPolicy.js";
 import { getActionDefByName } from "../cards.js";
 import { comboScore } from "./actionComboMatrix.js";
 import {
@@ -2685,13 +2685,13 @@ const alreadyPlayedThisRound = discNow.some(
 let passReason = null;
 
 const fair = isFairBotMode(g,hostOptIn);
-const fairResult = fair && !alreadyPlayedThisRound ? selectFairBotOption({game:g,me:p,players:playersForOps,actions:publicHistory}) : null;
-const play = alreadyPlayedThisRound
+const fairResult = fair ? selectFairBotOption({game:g,me:p,players:playersForOps,actions:publicHistory}) : null;
+const play = fair ? botOpsPlayFromOption(fairResult?.option) : alreadyPlayedThisRound
   ? (passReason = "ALREADY_PLAYED_THIS_ROUND", null)
-  : fair ? botOpsPlayFromOption(fairResult?.option) : await pickBestActionFromHand({ db, gameId, game: g, bot: p, players: playersForOps });
+  : await pickBestActionFromHand({ db, gameId, game: g, bot: p, players: playersForOps });
 
 // als strategy PASS zegt (pickBestActionFromHand → null)
-if (!alreadyPlayedThisRound && !play) passReason = "LOW_VALUE_OR_HOLD_FOR_COMBO";
+if (!play && (fair||!alreadyPlayedThisRound)) passReason = "LOW_VALUE_OR_HOLD_FOR_COMBO";
 
     // =========================
     // PASS
@@ -2725,6 +2725,7 @@ if (!alreadyPlayedThisRound && !play) passReason = "LOW_VALUE_OR_HOLD_FOR_COMBO"
         hand,
         choice: "ACTION_PASS",
         message: "BOT kiest PASS",
+        passReason,
         kind: "BOT_OPS",
         at: Date.now(),
         metrics: fair ? null : buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
@@ -2888,12 +2889,12 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
 
     // neem beste uit pile
     pileCandidates.sort((a, b) => score(a.name) - score(b.name));
-    const takeItem = pileCandidates[0];
-    const takeUid = takeItem.uid;
-    const takeName = String(takeItem.name).trim();
+    const takeItem = fair ? pileCandidates.find(x=>x.uid===play.takeUid&&x.name===play.takeName) : pileCandidates[0];
+    const takeUid = takeItem?.uid;
+    const takeName = String(takeItem?.name||"").trim();
 
     // geef slechtste uit hand
-    const giveName = handNamesNow.slice().sort((a, b) => score(b) - score(a))[0];
+    const giveName = fair ? play.giveName : handNamesNow.slice().sort((a, b) => score(b) - score(a))[0];
 
     const giveIdx = hand.findIndex((c) => String(c?.name || c || "").trim() === giveName);
     const takeIdx = actionDiscardPile.findIndex((x) => x && x.uid === takeUid);
@@ -2952,7 +2953,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
     }
 
     if (cardName === "Follow the Tail") {
-      const targetId = pickRichestTarget(playersForOps || [], botId);
+      const targetId = fair ? play.targetId : pickRichestTarget(playersForOps || [], botId);
       if (targetId) {
         const ft = { ...(flagsRound.followTail || {}) };
         ft[botId] = targetId;
@@ -3471,6 +3472,7 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
   let latestGame = null;
   let latestPlayers = [];
   let publicHistory = [];
+  let scentWaitRound=null,scentWaitStarted=null;
 
   let unsubGame = null;
   let unsubPlayers = null;
@@ -3531,7 +3533,12 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
 
     if (g.phase === "DECISION") {
       const eligible=bots.filter(x=>canBotDecide(g,x));
-      const b=(isFairBotMode(g,hostOptIn)?orderLeadLast(g,eligible,latestPlayers):eligible)[0];
+      let b=eligible[0];
+      if(isFairBotMode(g,hostOptIn)){
+        if(scentWaitRound!==g.round){scentWaitRound=g.round;scentWaitStarted=null;}
+        b=chooseFairDecisionActor(g,eligible,latestPlayers,{allowHumanFallback:scentWaitStarted!=null&&Date.now()-scentWaitStarted>=12000});
+        if(!b&&eligible.length&&scentWaitStarted==null)scentWaitStarted=Date.now();
+      }
       return b ? { kind: "DECISION", botId: b.id } : null;
     }
 

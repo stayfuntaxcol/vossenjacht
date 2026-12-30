@@ -45,7 +45,7 @@ const params = new URLSearchParams(window.location.search);
 const gameId = params.get("game");
 const playerId = params.get("player");
 // Opt-in on this development branch. Existing live/legacy mode remains available.
-// The fair adapter never receives extra private observations from lastPlayers.
+// Read only explicitly authorized target observations from the existing roster listener.
 const fairHintRequested = params.get("advisor") === "fair";
 const fairScentObservations = [];
 function rememberFairScentObservation(game,targetId,observed) {
@@ -55,6 +55,22 @@ function rememberFairScentObservation(game,targetId,observed) {
     if (fairScentObservations[i].round !== round || fairScentObservations[i].targetId === targetId) fairScentObservations.splice(i,1);
   }
   fairScentObservations.push({source:"scentCheck",viewerId:playerId,targetId,decision:observed,round,observedAtMs:Date.now()});
+}
+// Scent Check stays actionable BEFORE the player presses a decision button.
+function renderScentCheckStatus(game,roster) {
+  const anchor=document.getElementById("decisionStateText");
+  if(!anchor)return;
+  let el=document.getElementById("fairScentCheckStatus");
+  if(!el){el=document.createElement("p");el.id="fairScentCheckStatus";el.className="phase-state-text";anchor.insertAdjacentElement("afterend",el);}
+  const checks=game?.phase==="DECISION"?(game.flagsRound?.scentChecks||[]).filter(x=>x?.viewerId===playerId&&typeof x.targetId==="string"):[];
+  el.hidden=!checks.length;
+  const lines=checks.map(ch=>{
+    const target=(roster||[]).find(p=>p.id===ch.targetId);
+    const committed=target?.decisionRound===game.round&&["LURK","BURROW","HIDE","DASH"].includes(target.decision);
+    if(committed)rememberFairScentObservation(game,ch.targetId,target.decision);
+    return "Scent Check: "+(target?.name||"de vos")+" – "+(committed?target.decision:"nog geen keuze; je kunt wachten.");
+  });
+  el.textContent=lines.join(" • ");
 }
 function isFairHint(game) { return fairHintRequested || game?.advisorMode === "fair"; }
 function getAdvisorHint(input) {
@@ -191,6 +207,7 @@ async function boot() {
   const playersCol = collection(db, "games", gameId, "players");
   onSnapshot(playersCol, (qs) => {
     lastPlayers = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+    renderScentCheckStatus(currentGame,lastPlayers);
     if (typeof updateHintButtonFromState === "function") updateHintButtonFromState();
   });
 }
@@ -441,31 +458,31 @@ async function ensureBurrowFlag(gameId, playerId) {
   });
 }
 
-async function applyOpsActionAndAdvanceTurn({ db, gameRef, actorId, isPass }) {
+async function applyOpsActionAndAdvanceTurn({ db, gameRef, actorId, isPass, expectedRound }) {
   const now = Date.now();
 
-  await runTransaction(db, async (tx) => {
+  return await runTransaction(db, async (tx) => {
     const snap = await tx.get(gameRef);
-    if (!snap.exists()) return;
+    if (!snap.exists()) return false;
 
     const g = snap.data();
-    if (g.phase !== "ACTIONS") return;
+    if (g.phase !== "ACTIONS" || (expectedRound!=null&&g.round!==expectedRound)) return false;
 
     const order = Array.isArray(g.opsTurnOrder) ? g.opsTurnOrder : [];
-    if (!order.length) return;
+    if (!order.length) return false;
 
     const idx = Number.isFinite(g.opsTurnIndex) ? g.opsTurnIndex : 0;
     const expected = order[idx];
 
     // ✅ alleen de speler die aan de beurt is mag iets doen
-    if (expected !== actorId) return;
+    if (expected !== actorId) return false;
 
     const opsLocked = !!g.flagsRound?.opsLocked;
     const target = Number(g.opsActiveCount || order.length);
     const passesNow = Number(g.opsConsecutivePasses || 0);
 
     // ✅ als OPS al klaar is: blokkeer alle nieuwe acties
-    if (opsLocked || passesNow >= target) return;
+    if (opsLocked || passesNow >= target) return false;
 
     const nextIdx = (idx + 1) % order.length;
 
@@ -487,6 +504,7 @@ async function applyOpsActionAndAdvanceTurn({ db, gameRef, actorId, isPass }) {
           }
         : {}),
     });
+    return true;
   });
 }
 
@@ -1073,9 +1091,9 @@ async function maybeShowScentCheckInfo(game) {
       if (!snap.exists()) continue;
       const p = snap.data();
       const name = p.name || "Vos";
-      const dec = p.decision || "(nog geen keuze)";
-      alert(`[Scent Check] ${name} heeft op dit moment DECISION: ${dec}.`);
-      rememberFairScentObservation(game,ch.targetId,p.decision);
+      const dec = p.decisionRound===game.round?p.decision:null;
+      alert(`[Scent Check] ${name} heeft op dit moment DECISION: ${dec||"(nog geen keuze)"}.`);
+      rememberFairScentObservation(game,ch.targetId,dec);
     } catch (err) {
       console.error("ScentCheck peek error", err);
     }
@@ -1814,7 +1832,7 @@ function renderHand() {
         : "Je hebt geen Action Cards in je hand.";
 
     if (btnHand) btnHand.disabled = true;
-    if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall);
+    if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall) || !!g.flagsRound?.opsLocked || globalThis.__VJ_OPS_ACTION_IN_FLIGHT__===true;
     return;
   }
 
@@ -1831,7 +1849,7 @@ function renderHand() {
     actionsStateText.textContent = `Jij bent aan de beurt – kies een kaart via HAND of kies PASS. Je hebt ${hand.length} kaart(en).`;
   }
 
-  if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall);
+  if (btnPass) btnPass.disabled = !(canPlayOverall && myTurnOverall) || !!g.flagsRound?.opsLocked || globalThis.__VJ_OPS_ACTION_IN_FLIGHT__===true;
 }
 
 function openHandModal() {
@@ -3295,6 +3313,7 @@ if (typeof arrayUnion === "function") {
 // Returns boolean: true = pass recorded, false = not (not your turn etc.)
 async function passAction() {
   if (!opsTryLock()) return false;
+  if(btnPass)btnPass.disabled=true;
 
   try {
     if (!gameRef || !playerRef) return false;
@@ -3320,8 +3339,8 @@ async function passAction() {
     const nextIndex = computeNextOpsIndex(game, lastPlayers || []);
     const newPasses = Number(game.opsConsecutivePasses || 0) + 1;
 
-    await applyOpsActionAndAdvanceTurn({ db, gameRef, actorId: playerId, isPass: true });
-
+    const accepted=await applyOpsActionAndAdvanceTurn({ db, gameRef, actorId: playerId, isPass: true, expectedRound:game.round });
+    if(!accepted)return false; // no phantom action log or misleading success feedback
     await safeLogMoveAction(game, player, "ACTION_PASS", "ACTIONS");
 
     try { setHost?.("pass", "PASS – je laat deze beurt voorbij gaan."); } catch {}
@@ -3333,6 +3352,7 @@ async function passAction() {
     return false;
   } finally {
     opsUnlock();
+    renderHand();
   }
 }
 
@@ -3556,9 +3576,9 @@ async function playScentCheck(game, player) {
     const snap = await getDoc(pref);
     if (snap.exists()) {
       const t = snap.data();
-      const dec = t.decision || "(nog geen keuze)";
-      alert(`[Scent Check] ${t.name || "Vos"} heeft op dit moment DECISION: ${dec}.`);
-      rememberFairScentObservation(game,target.id,t.decision);
+      const dec = t.decisionRound===game.round?t.decision:null;
+      alert(`[Scent Check] ${t.name || "Vos"} heeft op dit moment DECISION: ${dec||"(nog geen keuze)"}.`);
+      rememberFairScentObservation(game,target.id,dec);
     }
   } catch (err) {
     console.error("ScentCheck immediate peek error", err);
@@ -3889,6 +3909,7 @@ initAuth(async () => {
     currentGame = newGame;
     prevGame = newGame;
     lastGame = newGame;
+    renderScentCheckStatus(newGame,lastPlayers);
 
     if (typeof updateHintButtonFromState === "function") updateHintButtonFromState();
 

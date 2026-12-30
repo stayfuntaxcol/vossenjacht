@@ -83,7 +83,9 @@ function visibleFlags(raw, myId) {
   const blocked = [...new Set([...array(f.noPeek), ...array(f.noGoPositions)].filter(n => finiteInt(n) && n > 0))].sort((a,b)=>a-b);
   return { lockEvents:f.lockEvents === true, lockHead:f.lockHead === true, scatter:f.scatter === true,
     opsLocked:f.opsLocked === true, denImmune, blockedScoutPositions:blocked,
-    followTargetId:str(f.followTail?.[myId]) || null };
+    followTargetId:str(f.followTail?.[myId]) || null,
+    myPredictionId:array(f.predictions).find(x=>x?.playerId===myId&&validEvent(x?.eventId))?.eventId||null,
+    myScentTargets:[...new Set(array(f.scentChecks).filter(x=>x?.viewerId===myId&&typeof x.targetId==="string").map(x=>x.targetId))].sort() };
 }
 function currentRevealedSlots(game, count) {
   const flags = array(game.eventRevealed);
@@ -187,8 +189,11 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
     unseenEventEstimate:possibleEvents(slots,slots.findIndex(s=>s===null)),
     roosterSeen:revealedSlots.filter(s=>s?.eventId==="ROOSTER_CROW").length,
     leadFoxId, flags, lootDeckCount, actionDeckCount, sackCount:array(game.sack).length,
+    // These face-up cards are selectable by humans via Pack Tinker; never expose rival hands.
+    publicDiscard:array(game.actionDiscardPile).filter(x=>typeof x?.uid==="string"&&x.uid&&typeof x?.name==="string").map(x=>({uid:x.uid,name:x.name})),
     me:{...own,denColor,loot,lootPoints:loot.reduce((sum,c)=>sum+c.points,0),hand,
       burrowRemaining,decision:alreadyDecided,movedThisRound:moved,
+      actionsPlayedThisRound:array(game.actionDiscard).filter(x=>x?.by===myId&&Number(x.round)===round).length,
       isLead:leadFoxId===myId},
     playersPublic: publicPlayers,
     pastDecisions:publicHistory(actions,round,phase,revealedCount),
