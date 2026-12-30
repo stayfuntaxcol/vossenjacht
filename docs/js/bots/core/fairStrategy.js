@@ -140,6 +140,11 @@ function moveCandidates(v,config) {
     }
     add("SHIFT",best.score,"Wissel verwachte dreiging af tegen de opgeofferde buit; onbekende posities blijven onbekend.",{positions:[v.eventCursor+1,best.i+1],estimatedCost:cost});
   }
+  if(!c.length && !v.flags.scatter) {
+    const repeat=Array.from({length:Math.max(0,v.trackLength-v.eventCursor)},(_,i)=>v.eventCursor+i)
+      .find(i=>!v.flags.blockedScoutPositions.includes(i+1));
+    if(repeat!==undefined)add("SCOUT",0,"Geen andere legale MOVE; controleer een beschikbare eventpositie.",{position:repeat+1});
+  }
   return c;
 }
 function opsCandidates(v,config) {
@@ -172,13 +177,18 @@ function opsCandidates(v,config) {
       case "KICK_UP_DUST":
         if(!v.flags.lockEvents&&roundLeft(v)>0)add(name,nextKnown(v)&&nextRisk>.7?(v.me.lootPoints+1)*.28*config.risk:0.05,"Verander een ongunstige bekende toekomstige track; na schudden is kennis niet meer zeker.");break;
       case "MOLTING_MASK":
-      case "MASK_SWAP":
-        if(def.id==="MASK_SWAP"&&!rival.length)break;
-        if(!v.me.denColor)break;
-        {
+        if(v.me.denColor){
           const gain=probability(v,"DEN_"+v.me.denColor);
           const loss=avg(COLORS.filter(x=>x!==v.me.denColor).map(c=>probability(v,"DEN_"+c)));
           add(name,(gain-loss)*(v.me.lootPoints+2)*config.risk,"Kleur veranderen kan de kwetsbaarheid voor een bekend Den-event verminderen.");
+        }break;
+      case "MASK_SWAP":
+        if(v.me.denColor){
+          const gain=probability(v,"DEN_"+v.me.denColor);
+          for(const target of rival.filter(p=>p.denColor&&p.denColor!==v.me.denColor)){
+            const loss=probability(v,"DEN_"+target.denColor);
+            add(name,(gain-loss)*(v.me.lootPoints+2)*config.risk+Math.max(0,gain-loss)*config.attack,"Wissel met een vos met een minder kwetsbare Den.",{targetId:target.id});
+          }
         }break;
       case "ALPHA_CALL":
         if(rival.length){const target=[...rival].sort((a,b)=>predictOtherDash(v,a)-predictOtherDash(v,b)||a.id.localeCompare(b.id))[0];

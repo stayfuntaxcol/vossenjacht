@@ -3,6 +3,7 @@
 
 import { getEventFacts, getActionFacts } from "./aiKit.js";
 import { makeScoutRecord, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
+import { isFairBotMode, selectFairBotOption, botOpsPlayFromOption, authorizedBotScentObservations, rememberPublicBotHistory } from "./core/fairBotPolicy.js";
 import { getActionDefByName } from "../cards.js";
 import { comboScore } from "./actionComboMatrix.js";
 import {
@@ -2024,7 +2025,7 @@ async function acquireBotLock({ db, gameId, gameRef, runnerKey }) {
 }
 
 /** ===== smarter MOVE ===== */
-async function botDoMove({ db, gameId, botId, latestPlayers = [] }) {
+async function botDoMove({ db, gameId, botId, latestPlayers = [], hostOptIn=false, publicHistory=[] }) {
   const gRef = doc(db, "games", gameId);
   const pRef = doc(db, "games", gameId, "players", botId);
 
@@ -2046,6 +2047,19 @@ async function botDoMove({ db, gameId, botId, latestPlayers = [] }) {
     const loot = Array.isArray(p.loot) ? [...p.loot] : [];
 
     const flags = fillFlags(g.flagsRound);
+    const fair = isFairBotMode(g,hostOptIn);
+    let fairResult = null, did = null, scoutPos = null, shiftPick = null, knownUpcomingEvents = [];
+    // The true track is used only by the MOVE executor after selecting positions.
+    const track = Array.isArray(g.eventTrack) ? [...g.eventTrack] : [];
+    const eventIdx = Number.isFinite(Number(g.eventIndex)) ? Number(g.eventIndex) : 0;
+    if (fair) {
+      fairResult = selectFairBotOption({game:g,me:p,players:latestPlayers,actions:publicHistory});
+      const pick = fairResult.option;
+      if (!pick) return;
+      did = {kind:pick.choice,detail:"fair: "+pick.reason};
+      if (pick.choice === "SCOUT") scoutPos = pick.params.position;
+      if (pick.choice === "SHIFT") shiftPick = {i1:pick.params.positions[0]-1,i2:pick.params.positions[1]-1};
+    } else {
     // --- Den Intel share (publish) ---
 const denColor = normColor(p.color);
 
@@ -2147,8 +2161,7 @@ if (share && denColor) {
     // Goal: bots aim for high score (keep farming), but invest in survivability + tools so OPS has real options.
     // New: allow SCOUT + SHIFT (aligned with player.js rules as close as possible).
 
-    const track = Array.isArray(g.eventTrack) ? [...g.eventTrack] : [];
-    const eventIdx = Number.isFinite(Number(g.eventIndex)) ? Number(g.eventIndex) : 0;
+
 
     // flags.noPeek has 2 meanings in this codebase:
     // - boolean true => global "no-peek mode"
@@ -2176,7 +2189,7 @@ if (share && denColor) {
     const desiredHandMax = clamp(desiredHandMaxBase + Math.round(Math.max(0, moveHandMinAdj) * 0.5), 5, 7);
 
     // ---- SCOUT pick (1-based) ----
-    let scoutPos = null;
+    scoutPos = null;
     if (canScout) {
       const startPos = eventIdx + 1; // next event (1-based)
       const endPos = Math.min(track.length, startPos + 2); // don't scout too far
@@ -2187,9 +2200,7 @@ if (share && denColor) {
       }
     }
 
-    const knownUpcomingEvents = Array.isArray(p?.knownUpcomingEvents)
-      ? p.knownUpcomingEvents.filter(Boolean)
-      : [];
+    knownUpcomingEvents = Array.isArray(p?.knownUpcomingEvents) ? p.knownUpcomingEvents.filter(Boolean) : [];
 
     const wantScout =
       noPeekMode &&
@@ -2198,7 +2209,7 @@ if (share && denColor) {
       knownUpcomingEvents.length < 1; // no intel yet
 
      // ---- SHIFT pick: swap the next event with a safer one within a small lookahead ----
-    let shiftPick = null;
+    shiftPick = null;
 
     if (canShift) {
       const nextId0 = track[eventIdx] ? String(track[eventIdx]) : null;
@@ -2291,7 +2302,7 @@ if (share && denColor) {
     const wantForage = hardForage || (softForage && moveAllowSoftForage === 1);
 
     // Choose MOVE
-    let did = null;
+    did = null;
 
     if (mustHaveLoot && lootPts <= 0) {
       did = { kind: "SNATCH", detail: "mustHaveLoot" };
@@ -2323,6 +2334,7 @@ if (share && denColor) {
       };
     }
 
+    }
     // Execute MOVE (mutate local copies used for tx.update)
     if (did.kind === "SNATCH") {
       if (!lootDeck.length) {
@@ -2488,7 +2500,8 @@ if (share && denColor) {
       message: `BOT deed ${did.kind} (${did.detail})`,
       kind: "BOT_MOVE",
       at: Date.now(),
-      metrics: buildBotMetricsForLog({ game: g, bot: botAfter, players: latestPlayers || [], flagsRoundOverride: flags }),
+      metrics: fair ? null : buildBotMetricsForLog({ game: g, bot: botAfter, players: latestPlayers || [], flagsRoundOverride: flags }),
+      ...(fairResult ? {fairAudit:fairResult.audit} : {}),
     };
   });
 
@@ -2633,7 +2646,7 @@ function shuffleFutureTrack(game) {
   return [...locked, ...shuffled];
 }
 
-  async function botDoOpsTurn({ db, gameId, botId, latestPlayers }) {
+  async function botDoOpsTurn({ db, gameId, botId, latestPlayers, hostOptIn=false, publicHistory=[] }) {
   const gRef = doc(db, "games", gameId);
   const pRef = doc(db, "games", gameId, "players", botId);
 
@@ -2689,9 +2702,11 @@ const alreadyPlayedThisRound = discNow.some(
 
 let passReason = null;
 
+const fair = isFairBotMode(g,hostOptIn);
+const fairResult = fair && !alreadyPlayedThisRound ? selectFairBotOption({game:g,me:p,players:playersForOps,actions:publicHistory}) : null;
 const play = alreadyPlayedThisRound
   ? (passReason = "ALREADY_PLAYED_THIS_ROUND", null)
-  : await pickBestActionFromHand({ db, gameId, game: g, bot: p, players: playersForOps });
+  : fair ? botOpsPlayFromOption(fairResult?.option) : await pickBestActionFromHand({ db, gameId, game: g, bot: p, players: playersForOps });
 
 // als strategy PASS zegt (pickBestActionFromHand → null)
 if (!alreadyPlayedThisRound && !play) passReason = "LOW_VALUE_OR_HOLD_FOR_COMBO";
@@ -2730,7 +2745,8 @@ if (!alreadyPlayedThisRound && !play) passReason = "LOW_VALUE_OR_HOLD_FOR_COMBO"
         message: "BOT kiest PASS",
         kind: "BOT_OPS",
         at: Date.now(),
-        metrics: buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
+        metrics: fair ? null : buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
+        ...(fairResult ? {fairAudit:fairResult.audit} : {}),
       };
       return;
     }
@@ -2784,7 +2800,8 @@ if (!removed) {
     message: `BOT wilde spelen maar kaart niet gevonden → PASS (name="${String(play?.name||"")}", id="${String(play?.actionId||"")}")`,
     kind: "BOT_OPS",
     at: Date.now(),
-    metrics: buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
+    metrics: fair ? null : buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
+        ...(fairResult ? {fairAudit:fairResult.audit} : {}),
   };
   return;
 }
@@ -2832,7 +2849,10 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
       extraGameUpdates.opsEndedAtMs = Date.now();
     }
 
-    if (effName === "Hold Still") {
+    if (effName === "Hold Still" && fair) {
+      flagsRound.opsLocked = true;
+      extraGameUpdates.opsEndedAtMs = Date.now();
+    } else if (effName === "Hold Still") {
       const targetId = play.targetId;
       if (targetId) {
         const hs = { ...(flagsRound.holdStill || {}) };
@@ -2911,7 +2931,12 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
   }
 }
 
-    // Alpha Call: effect is only lead change (no draw in OPS)
+    // Fair policy passes a public target; keep legacy execution unchanged.
+    if (fair && cardName === "Alpha Call" && play.targetId) {
+      const activeOrdered = [...playersForOps].filter(isInYard).sort((a,b)=>(a.joinOrder??999999)-(b.joinOrder??999999));
+      const newIndex=activeOrdered.findIndex(x=>x.id===play.targetId);
+      if (newIndex>=0) extraGameUpdates.leadIndex=newIndex;
+    }
 
     if (cardName === "Burrow Beacon") {
       flagsRound.lockEvents = true;
@@ -2933,7 +2958,8 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
 
     if (cardName === "Scent Check") {
       const arr = Array.isArray(flagsRound.scentChecks) ? [...flagsRound.scentChecks] : [];
-      if (!arr.includes(botId)) arr.push(botId);
+      if (fair && play.targetId) arr.push({viewerId:botId,targetId:play.targetId});
+      else if (!fair && !arr.includes(botId)) arr.push(botId);
       flagsRound.scentChecks = arr;
     }
 
@@ -2969,7 +2995,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
     }
 
     if (cardName === "Nose for Trouble") {
-      const eventId = nextEventId(g, 0) || nextEventId(g, 1);
+      const eventId = fair ? play.eventId : (nextEventId(g, 0) || nextEventId(g, 1));
       if (eventId) {
         const preds = Array.isArray(flagsRound.predictions) ? [...flagsRound.predictions] : [];
         const filtered = preds.filter((x) => x?.playerId !== botId);
@@ -3056,7 +3082,8 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
       message: msg,
       kind: "BOT_OPS",
       at: Date.now(),
-      metrics: buildBotMetricsForLog({ game: gAfter, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
+      metrics: fair ? null : buildBotMetricsForLog({ game: gAfter, bot: botAfter, players: playersForOps, flagsRoundOverride: flagsRound }),
+      ...(fairResult ? {fairAudit:fairResult.audit} : {}),
     };
   });
 
@@ -3071,7 +3098,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
     String(logPayload.choice || "") !== "ACTION_PASS"
   ) {
     const cardName = String(logPayload.choice || "").replace(/^ACTION_/, "");
-    await logOpsSnapshotAfterAction({ db, gameId, byId: botId, cardName });
+    await logOpsSnapshotAfterAction({ db, gameId, byId: botId, cardName, hostOptIn, publicHistory });
   }
 }
 
@@ -3096,7 +3123,7 @@ async function fetchPlayersOutsideTx(db, gameId, latestPlayers = []) {
 // Recompute fresh metrics for ALL bots so we can audit "what changed" after each card.
 // Logged into actions collection as kind="OPS_SNAPSHOT".
 // ============================
-async function logOpsSnapshotAfterAction({ db, gameId, byId, cardName }) {
+async function logOpsSnapshotAfterAction({ db, gameId, byId, cardName, hostOptIn=false, publicHistory=[] }) {
   try {
     const gRef = doc(db, "games", gameId);
     const gSnap = await getDoc(gRef);
@@ -3144,6 +3171,15 @@ async function logOpsSnapshotAfterAction({ db, gameId, byId, cardName }) {
         burrowUsed: b?.burrowUsedThisRaid === true,
       };
 
+      if (isFairBotMode(g,hostOptIn)) {
+        const fair = selectFairBotOption({game:g,me,players,actions:publicHistory});
+        botsMetrics[String(b.id)] = {
+          id:b.id, name:b.name || "BOT", denColor, discProfile,
+          inYard:!!b.inYard, dashed:!!b.dashed,
+          burrowUsedThisRaid:!!b.burrowUsedThisRaid, fairAudit:fair.audit,
+        };
+        continue;
+      }
       const m = buildBotMetricsForLog({
         game: g,
         bot: me,
@@ -3192,7 +3228,7 @@ async function logOpsSnapshotAfterAction({ db, gameId, byId, cardName }) {
 
 
 /** ===== smarter DECISION ===== */
-async function botDoDecision({ db, gameId, botId, latestPlayers = [] }) {
+async function botDoDecision({ db, gameId, botId, latestPlayers = [], hostOptIn=false, publicHistory=[] }) {
   const gRef = doc(db, "games", gameId);
   const pRef = doc(db, "games", gameId, "players", botId);
 
@@ -3225,6 +3261,16 @@ const playersForDecision = base.length
   : [{ ...p }];
 
     const flags = fillFlags(g?.flagsRound);
+const fair = isFairBotMode(g,hostOptIn);
+const burrowUsedThisRaid = p?.burrowUsedThisRaid === true;
+const meForDecision = {...p,burrowUsed:burrowUsedThisRaid,burrowUsedThisRaid};
+let decision="LURK", dec=null, fairResult=null;
+if (fair) {
+  const observations=authorizedBotScentObservations(g,p,playersForDecision);
+  fairResult=selectFairBotOption({game:g,me:p,players:playersForDecision,actions:publicHistory,observations});
+  if (!fairResult.option) return;
+  decision=fairResult.option.choice;
+} else {
     const noPeek = flags?.noPeek === true;
 
     const denColor = normColor(p?.color || p?.den || p?.denColor);
@@ -3233,15 +3279,11 @@ const playersForDecision = base.length
     const isLead = computeIsLeadForPlayer(g, p, playersForDecision);
 
 // ✅ CANON: alleen burrowUsedThisRaid (1 bron van waarheid)
-const burrowUsedThisRaid = (p?.burrowUsedThisRaid === true);
+
 const burrowUsed = burrowUsedThisRaid; // alias voor bestaande code
 
 // ✅ strategy + heuristics verwachten me.burrowUsed (alias); ook burrowUsedThisRaid consistent maken
-const meForDecision = {
-  ...p,
-  burrowUsed,
-  burrowUsedThisRaid,
-};
+
 
 // ✅ metrics altijd berekenen (voor logs + fallback)
 const metricsNow = buildBotMetricsForLog({
@@ -3252,9 +3294,7 @@ const metricsNow = buildBotMetricsForLog({
 });
 
 // ---- DECISION (noPeek + memory + DISC fallback) ----
-let decision = "LURK";
-let rec = null;
-let dec = null;
+
 
 const discProfile = (DISC_BY_DEN[denColor] || null);
 
@@ -3373,6 +3413,7 @@ try {
   }
 } catch (e) {}
 
+    }
     const dashPushNext = Number.isFinite(Number(dec?.meta?.dashPushNext))
       ? Number(dec.meta.dashPushNext)
       : (Number.isFinite(Number(p?.dashPush)) ? Number(p.dashPush) : 0);
@@ -3407,7 +3448,8 @@ try {
       message: `BOT kiest ${decision}`,
       kind: "BOT_DECISION",
       at: Date.now(),
-      metrics: buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForDecision || [], flagsRoundOverride: flags }),
+      metrics: fair ? null : buildBotMetricsForLog({ game: g, bot: botAfter, players: playersForDecision || [], flagsRoundOverride: flags }),
+      ...(fairResult ? {fairAudit:fairResult.audit} : {}),
     };
   });
 
@@ -3417,7 +3459,7 @@ try {
 }
 
 /** ===== exported: start runner (1 action per tick + backoff, no interval storm) ===== */
-export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUid = null }) {
+export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUid = null, hostOptIn=false }) {
   if (!db || !gameId) return () => {};
   if (isBoardOnly) return () => {}; // board screens must NOT drive bots
 
@@ -3434,6 +3476,7 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
 
   let latestGame = null;
   let latestPlayers = [];
+  let publicHistory = [];
 
   let unsubGame = null;
   let unsubPlayers = null;
@@ -3529,11 +3572,11 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
 
       // Execute EXACTLY ONE action per loop (huge quota win)
       if (job.kind === "MOVE") {
-        await botDoMove({ db, gameId, botId: job.botId, latestPlayers });
+        await botDoMove({ db, gameId, botId: job.botId, latestPlayers, hostOptIn, publicHistory });
       } else if (job.kind === "ACTIONS") {
-        await botDoOpsTurn({ db, gameId, botId: job.botId, latestPlayers });
+        await botDoOpsTurn({ db, gameId, botId: job.botId, latestPlayers, hostOptIn, publicHistory });
       } else if (job.kind === "DECISION") {
-        await botDoDecision({ db, gameId, botId: job.botId, latestPlayers });
+        await botDoDecision({ db, gameId, botId: job.botId, latestPlayers, hostOptIn, publicHistory });
       }
     } catch (e) {
       console.warn("[BOTS] loop error", e);
@@ -3550,11 +3593,14 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
   // --- snapshots ---
   unsubGame = onSnapshot(gameRef, (snap) => {
     latestGame = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+    if (Number(latestGame?.round||0)===0) publicHistory=[];
+    if (isFairBotMode(latestGame,hostOptIn)) publicHistory=rememberPublicBotHistory(publicHistory,latestGame,latestPlayers);
     nudge();
   });
 
   unsubPlayers = onSnapshot(playersCol, (snap) => {
     latestPlayers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    if (isFairBotMode(latestGame,hostOptIn)) publicHistory=rememberPublicBotHistory(publicHistory,latestGame,latestPlayers);
     nudge();
   });
 
