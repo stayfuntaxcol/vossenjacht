@@ -1,5 +1,5 @@
 import {buildFairPlayerView,orderLeadLast} from "./fairPlayerView.js";
-import {evaluateFairOptions, FAIR_STRATEGY_VERSION} from "./fairStrategy.js";
+import {evaluateFairOptions, fairStrategyVersion} from "./fairStrategy.js";
 import {getActionDefByName} from "../../cards.js";
 
 export function isFairBotMode(game,hostOptIn=false){return hostOptIn===true || game?.advisorMode==="fair";}
@@ -37,7 +37,8 @@ export function selectFairBotOption(input) {
   const {options,information,estimatedDashers}=evaluateFairOptions(view,{style});
   const option=options[0]||null;
   // No raw data or hidden/admin metrics in the audit. Candidate score is a heuristic.
-  const audit={advisorVersion:FAIR_STRATEGY_VERSION,style,information,estimatedDashers,
+  const audit={advisorVersion:fairStrategyVersion(view),style,information,estimatedDashers,
+    ...(view.learningModel?{learningVersion:view.learningModel.version,learningRaids:view.learningModel.raids,learningObservations:view.learningModel.observations}:{}),
     observedCurrentDecisions:view.observedDecisions.map(({targetId,decision,source})=>({targetId,decision,source})),
     chosenReason:option?.reason||"No legal candidate",
     candidateScores:options.map(o=>({choice:o.choice,cardName:o.cardName||null,params:o.params||{},score:o.score,risk:o.risk??null}))};
