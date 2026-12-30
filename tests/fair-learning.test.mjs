@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {CENTRAL_LEARNING_PROFILE} from "../docs/js/bots/core/centralLearningProfile.js";
 import assert from "node:assert/strict";
 import {completedDecisionRows,emptyLearningModel,updateLearningModel,normalizeLearningModel,learnedDashProbability} from "../docs/js/bots/core/learningModel.js";
 import {learningLobbyFields,rememberCompletedRaid,loadLearningState} from "../docs/js/bots/core/learningStore.js";
@@ -96,4 +97,16 @@ test("experimental styles can differ while retaining legal choices and honest sh
   const hint=getFairAdvisorHint(current({...learned}));
   assert.equal(hint.version,"fair-heuristic-v6-learning");
   assert.ok(hint.commonBullets.some(s=>s.includes("15 afgeronde RAIDs")));
+});
+test("central mode keeps shared validated baseline separate from browser counts",()=>{
+  const s=storage();rememberCompletedRaid(completed("another"),s);
+  const local=learningLobbyFields(true,s),global=learningLobbyFields(true,s,"central");
+  assert.equal(local.advisorLearningSource,"local");
+  assert.equal(local.advisorLearningModel.raids,1);
+  assert.equal(global.advisorLearningSource,"central");
+  assert.equal(global.advisorLearningRevision,CENTRAL_LEARNING_PROFILE.revision);
+  assert.deepEqual(global.advisorLearningModel,CENTRAL_LEARNING_PROFILE.model);
+  const v=buildFairPlayerView(current(global));
+  assert.equal(v.learningSource,"central");assert.equal(v.learningRevision,CENTRAL_LEARNING_PROFILE.revision);
+  assert.ok(getFairAdvisorHint(current(global)).commonBullets.some(s=>s.includes("revisie "+CENTRAL_LEARNING_PROFILE.revision)));
 });

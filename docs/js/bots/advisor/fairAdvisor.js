@@ -49,6 +49,7 @@ export function getFairAdvisorHint(input) {
     ...(v.phase==="DECISION"&&v.flags.followTargetId?[`Follow the Tail: je uiteindelijke keuze kan worden overgenomen van ${v.playersPublic.find(p=>p.id===v.flags.followTargetId)?.name||"de gekozen vos"}. ${v.playersPublic.find(p=>p.id===v.flags.followTargetId)?.denColor===v.me.denColor?"Zelfde Den, maar jullie HIDE/buit/doel kunnen verschillen.":"Andere Den: diens veilige keuze kan voor jou gevaarlijk zijn."}`]:[]),
     ...(v.learningModel?[
       "Leerprofiel: "+v.learningModel.raids+" afgeronde RAIDs, "+v.learningModel.observations+" keuzes; voorspellingen blijven schattingen.",
+      ...(v.learningSource==="central"?["Centraal gevalideerd profiel, revisie "+v.learningRevision+(v.learningRevision===0?" (startmodel, nog geen promotie).":".")]:[]),
       ...(a.options[0]?.key&&a.options[0].key===b.options[0]?.key?["Beide speelstijlen kiezen hier dezelfde beste optie. Een andere keuze is geen automatisch beter offensief of defensief advies."]:[]),
     ]:[]),
     "Kansberekeningen zijn eerste modelinschattingen, geen garanties.",

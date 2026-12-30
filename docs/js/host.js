@@ -1974,7 +1974,7 @@ function generateCode(length = 4) {
 // per-action DB writes. Aggregate knowledge is frozen in the next lobby.
 const learningInFlight=new Map();
 async function learnCompletedGame(id,game) {
-  if(!id||game?.advisorLearningEnabled!==true||game.status!=="finished"||game.phase!=="END"
+  if(!id||game?.advisorLearningEnabled!==true||game.advisorLearningSource==="central"||game.status!=="finished"||game.phase!=="END"
      ||!hostUid||game.hostUid!==hostUid)return null;
   if(loadLearningState().processed.includes(id))return loadLearningState();
   if(learningInFlight.has(id))return learningInFlight.get(id);
@@ -1994,7 +1994,8 @@ async function learnCompletedGame(id,game) {
 
 async function startNewRaidFromBoard() {
   try {
-    const learningEnabled=params.get("advisor")==="learn"||latestGame?.advisorLearningEnabled===true;
+    const learningEnabled=["learn","learn-global"].includes(params.get("advisor"))||latestGame?.advisorLearningEnabled===true;
+    const learningSource=params.get("advisor")==="learn-global"||latestGame?.advisorLearningSource==="central"?"central":"local";
     if(learningEnabled&&latestGame?.status==="finished")await learnCompletedGame(gameId,latestGame);
     const code = generateCode();
 
@@ -2008,7 +2009,7 @@ async function startNewRaidFromBoard() {
       currentEventId: null,
       createdAt: serverTimestamp(),
       hostUid: learningEnabled?hostUid:null,
-      ...learningLobbyFields(learningEnabled),
+      ...learningLobbyFields(learningEnabled,undefined,learningSource),
       raidStarted: false,
       raidEndedByRooster: false,
       roosterSeen: 0,

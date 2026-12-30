@@ -9,6 +9,7 @@ on:
       - advisor/fair-sack-lottery
       - advisor/strategic-actions
       - advisor/learning-engine
+      - advisor/continuous-learning
 permissions:
   contents: read
 jobs:
