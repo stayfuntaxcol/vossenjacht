@@ -1,4 +1,4 @@
-import {buildFairPlayerView} from "./fairPlayerView.js";
+import {buildFairPlayerView,orderLeadLast} from "./fairPlayerView.js";
 import {evaluateFairOptions, FAIR_STRATEGY_VERSION} from "./fairStrategy.js";
 import {getActionDefByName} from "../../cards.js";
 
@@ -12,9 +12,24 @@ export function authorizedBotScentObservations(game,me,players) {
   return allowed.flatMap(c=>{
     const target=players.find(p=>p.id===c.targetId);
     if(!target||!["LURK","BURROW","HIDE","DASH"].includes(target.decision))return [];
-    if(target.decisionRound!=null&&target.decisionRound!==game.round)return [];
+    if(target.decisionRound!==game.round)return [];
     return [{source:"scentCheck",viewerId:me.id,targetId:target.id,decision:target.decision,round:game.round,observedAtMs:Number(target.decisionAtMs)||0}];
   });
+}
+// No fixed DECISION order. Prefer bots with no outstanding authorized Scent
+// target. If bots wait on each other, break the cycle. If a target is a human,
+// the live scheduler can offer a short grace period instead of blocking forever.
+// The scheduler reads only whether the selected target has committed, not their choice.
+export function chooseFairDecisionActor(game,eligible,roster,{allowHumanFallback=false}={}) {
+  const ordered=orderLeadLast(game,eligible,roster);
+  const pending=p=>(game.flagsRound?.scentChecks||[])
+    .filter(x=>x?.viewerId===p.id&&typeof x.targetId==="string")
+    .map(x=>roster.find(t=>t.id===x.targetId))
+    .filter(t=>t&&t.inYard!==false&&!t.dashed&&!t.caught&&t.decisionRound!==game.round);
+  const ready=ordered.find(p=>pending(p).length===0);
+  if(ready)return ready;
+  const breakBotCycle=ordered.find(p=>pending(p).every(t=>t.isBot===true));
+  return breakBotCycle||(allowHumanFallback?ordered[0]||null:null);
 }
 export function selectFairBotOption(input) {
   const view=buildFairPlayerView(input);
@@ -23,6 +38,7 @@ export function selectFairBotOption(input) {
   const option=options[0]||null;
   // No raw data or hidden/admin metrics in the audit. Candidate score is a heuristic.
   const audit={advisorVersion:FAIR_STRATEGY_VERSION,style,information,estimatedDashers,
+    observedCurrentDecisions:view.observedDecisions.map(({targetId,decision,source})=>({targetId,decision,source})),
     chosenReason:option?.reason||"No legal candidate",
     candidateScores:options.map(o=>({choice:o.choice,cardName:o.cardName||null,params:o.params||{},score:o.score,risk:o.risk??null}))};
   return {option,audit};
