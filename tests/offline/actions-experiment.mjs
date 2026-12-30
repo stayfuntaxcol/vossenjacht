@@ -4,8 +4,10 @@ import {spawnSync} from "node:child_process";
 const strategy="docs/js/bots/core/fairStrategy.js",runner="docs/js/bots/botRunner.js";
 const os=readFileSync(strategy,"utf8"),or=readFileSync(runner,"utf8");
 const runs=Number(process.argv[2]||100),seedStart=Number(process.env.BENCH_SEED_START||401);
-const options=process.argv[3]?[Number(process.argv[3])]:[0,1,1.7];
-const groups=process.argv[3]?options.map(scale=>({name:"soft-"+scale,scale,cap:false})):[{name:"one-card-reference",scale:1,cap:true},...options.map(scale=>({name:"soft-"+scale,scale,cap:false}))];
+const validate=process.argv[3]==="validate";
+const options=validate?[1]:process.argv[3]?[Number(process.argv[3])]:[0,1,1.7];
+const candidates=options.map(scale=>({name:"soft-"+scale,scale,cap:false}));
+const groups=validate||!process.argv[3]?[{name:"one-card-reference",scale:1,cap:true},...candidates]:candidates;
 const out={method:"Real fair bot runner and engine; matched initial seeds; all seats bots; compare old-style one-card cap against soft action scarcity/benefit and no restraint; Scent timing and legal view identical across variants, no live Firebase.",runs,seedStart,groups:{}};
 function exact(s,a,b){if(s.split(a).length!==2)throw Error("Source drift "+a);return s.replace(a,b);}
 try{
