@@ -2,7 +2,7 @@
 // Autonomous bots for VOSSENJACHT (smart OPS flow + threat-aware decisions)
 
 import { getEventFacts, getActionFacts } from "./aiKit.js";
-import { makeScoutRecord, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
+import { makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
 import { isFairBotMode, selectFairBotOption, botOpsPlayFromOption, authorizedBotScentObservations, rememberPublicBotHistory } from "./core/fairBotPolicy.js";
 import { getActionDefByName } from "../cards.js";
 import { comboScore } from "./actionComboMatrix.js";
@@ -2398,6 +2398,7 @@ if (share && denColor) {
         // store scoutPeek too (same shape as player) for debugging/UI if needed
         p._scoutUpdate = {
           scoutPeek: makeScoutRecord({game:g,player:{...p,id:botId},index:i0,eventId}),
+          retainedScoutIntel:retainScoutKnowledge(g,{...p,id:botId}),
           knownUpcomingEvents: nextKnown,
         };
         did.detail = `#${pos}=${eventId}`;
@@ -2978,6 +2979,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
       }
     }
 
+    let retainedScoutIntel=null;
     if (cardName === "Molting Mask") {
       // Molting Mask: change my den color randomly (strategic reset). This does NOT affect noPeek.
       const COLORS = ["RED", "BLUE", "GREEN", "YELLOW"];
@@ -2987,6 +2989,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
       const next = pickFrom[Math.floor(Math.random() * pickFrom.length)] || cur;
       if (next && next !== cur) {
         // keep ephemeral debug for message/log only (NOT written to Firestore)
+        retainedScoutIntel=retainScoutKnowledge(g,p);
         p.__moltingFrom = cur;
         p.__moltingTo = next;
         p.color = next;
@@ -3014,7 +3017,8 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
           const a = normColor(p.color);
           const b = normColor(t.color);
           if (a && b && a !== b) {
-            tx.update(tRef, { color: a, den: a });
+            retainedScoutIntel=retainScoutKnowledge(g,p);
+            tx.update(tRef, { color: a, den: a, retainedScoutIntel:retainScoutKnowledge(g,t) });
             p.color = b;
             extraGameUpdates.lastMaskSwap = { by: botId, targetId, a, b, round: roundNum, at: Date.now() };
           }
@@ -3023,7 +3027,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
     }
 
     // commit
-    tx.update(pRef, { hand, color: p.color, den: p.color });
+    tx.update(pRef, { hand, color: p.color, den: p.color, ...(retainedScoutIntel?{retainedScoutIntel}:{}) });
     tx.update(gRef, {
   actionDeck,
   actionDiscard,
