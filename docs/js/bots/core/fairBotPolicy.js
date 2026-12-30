@@ -38,7 +38,7 @@ export function selectFairBotOption(input) {
   const option=options[0]||null;
   // No raw data or hidden/admin metrics in the audit. Candidate score is a heuristic.
   const audit={advisorVersion:fairStrategyVersion(view),style,information,estimatedDashers,
-    ...(view.learningModel?{learningVersion:view.learningModel.version,learningRaids:view.learningModel.raids,learningObservations:view.learningModel.observations}:{}),
+    ...(view.learningModel?{learningVersion:view.learningModel.version,learningRaids:view.learningModel.raids,learningObservations:view.learningModel.observations,learningSource:view.learningSource,learningRevision:view.learningRevision}:{}),
     observedCurrentDecisions:view.observedDecisions.map(({targetId,decision,source})=>({targetId,decision,source})),
     chosenReason:option?.reason||"No legal candidate",
     candidateScores:options.map(o=>({choice:o.choice,cardName:o.cardName||null,params:o.params||{},score:o.score,risk:o.risk??null}))};
