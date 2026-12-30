@@ -2408,8 +2408,9 @@ if (share && denColor) {
           return;
         }
       } else {
-        // ✅ SHIFT COST: return highest loot to bottom of loot deck (prevents SHIFT spam)
-        if (!loot.length) {
+        // The fair bot uses the same free SHIFT as human players; legacy benchmark remains paid.
+        if (fair) { did.detail += " (gratis, DISC-Afweging)"; }
+        else if (!loot.length) {
           // should not happen because canShift requires loot, but stay safe
           did = { kind: "FORAGE", detail: "shift cost fail (no loot)" };
           if (actionDeck.length > 0) {
