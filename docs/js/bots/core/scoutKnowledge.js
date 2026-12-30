@@ -17,15 +17,19 @@ export function scoutWriteFields(record,player) {
   return {[`denIntel.${c}.scouts.${record.pos}`]:record,[`denIntel.${c}.last`]:record};
 }
 function validScout(game,entry) {
-  if(!entry || entry.round!==Number(game?.round||0) || !Number.isSafeInteger(entry.trackVersion) || entry.trackVersion!==trackVersionOf(game)) return null;
+  if(!entry || !Number.isSafeInteger(entry.round) || entry.round<0 || entry.round>Number(game?.round||0) || !Number.isSafeInteger(entry.trackVersion) || entry.trackVersion!==trackVersionOf(game)) return null;
   const index=Number.isSafeInteger(entry.index)?entry.index:Number.isSafeInteger(entry.pos)?entry.pos-1:-1;
-  if(index<0 || index>=(game?.eventTrack?.length||0) || typeof entry.eventId!=="string" || !entry.eventId) return null;
+  if(index<0 || index>=(game?.eventTrack?.length||0) || game?.eventRevealed?.[index]===true || typeof entry.eventId!=="string" || !entry.eventId) return null;
   return {round:entry.round,index,pos:index+1,eventId:entry.eventId,trackVersion:entry.trackVersion,by:String(entry.by||entry.playerId||""),byName:String(entry.byName||entry.playerName||""),atMs:Number(entry.atMs||0)||0};
 }
 export function getCurrentScoutRecords(game,player) {
   const c=colorOf(player), candidates=[];
   const own=validScout(game,player?.scoutPeek);
   if(own && own.by===idOf(player) && own.by) candidates.push({...own,source:"ownScout"});
+  for(const entry of Object.values(player?.retainedScoutIntel||{})) {
+    const scout=validScout(game,entry);
+    if(scout) candidates.push({...scout,source:scout.by===idOf(player)?"ownScout":"retainedScout"});
+  }
   const team=c?game?.denIntel?.[c]:null;
   for(const entry of Object.values(team?.scouts||{})) {
     const scout=validScout(game,entry);
@@ -39,6 +43,11 @@ export function getCurrentScoutRecords(game,player) {
   }
   for(const index of conflicts) slots.delete(index);
   return [...slots.values()].sort((a,b)=>b.atMs-a.atMs||a.index-b.index);
+}
+// Snapshot only the player's legal knowledge before changing Den or replacing
+// their personal scout. Never copy other teams or the hidden event track.
+export function retainScoutKnowledge(game,player) {
+  return Object.fromEntries(getCurrentScoutRecords(game,player).map(({source,...record})=>[record.pos,record]));
 }
 // Before Decision Wall reveal, currentEventId is engine-private despite phase REVEAL.
 export function isCurrentEventPublic(game) {
