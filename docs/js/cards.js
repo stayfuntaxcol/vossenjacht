@@ -66,7 +66,7 @@ export const EVENT_DEFS = {
   DOG_CHARGE: {
     id: "DOG_CHARGE",
     title: "Sheepdog Charge",
-    text: "De herdershond rent door de Yard. Iedereen wordt geraakt, behalve vossen die BURROW hebben gespeeld of beschermd zijn door Den Signal.",
+    text: "De herdershond rent door de Yard. Vossen die LURK kiezen worden gepakt, tenzij beschermd door Den Signal. HIDE (BURROW) of DASH is veilig.",
     imageFront: "./assets/card_event_sheepdog_charge.png",
     imageBack: CARD_BACK,
     category: "DOG",
