@@ -40,3 +40,10 @@ test("regression rejects challenger, then waits for future data without reusing 
  const c=advanceCycle(b.state,{real:[...train,...hold]});
  assert.equal(c.status,"collect-holdout");assert.equal(c.holdoutRaids,0);
 });
+test("synthetic cohort is strictly distinct from the real test gate",()=>{
+ const real=raid(1), synthetic={...raid(2,"DECISION_LURK",8,"advisor-synthetic-offline"),mode:"synthetic-offline"};
+ const a=advanceCycle(initialState(),{real:[real,synthetic]});
+ const b=advanceCycle(initialState(),{real:[real,synthetic],cohort:"synthetic"});
+ assert.deepEqual(a.state.candidate.trainedRealIds,["r1"]);
+ assert.deepEqual(b.state.candidate.trainedRealIds,["r2"]);
+});

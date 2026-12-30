@@ -1,3 +1,5 @@
+import {fileURLToPath} from "node:url";
+import {emptyLearningModel,normalizeLearningModel} from "../../docs/js/bots/core/learningModel.js";
 import {getFirestore,resetMemory,seed,read,readCollection} from "../support/memory-firestore.mjs";
 import {executeBotJob} from "../../docs/js/bots/botRunner.js";
 import {resolveAfterReveal} from "../../docs/js/engine.js";
@@ -29,8 +31,17 @@ function startingWorld(seedValue,n){
   const sack=[lootDeck.pop()],leadIndex=Math.floor(r()*n);
   return {game:{status:"raid",phase:"MOVE",round:0,raidStarted:true,botsEnabled:true,currentEventId:null,eventTrack:track,eventRevealed:track.map(()=>false),eventTrackVersion:0,eventIndex:0,roosterSeen:0,raidEndedByRooster:false,actionDeck,lootDeck,sack,sackRemainderSeed:Math.floor(r()*0x100000000),flagsRound:flags(),leadIndex,denIntel:{},actionDiscard:[],actionDiscardPile:[],movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0},players};
 }
-async function runRaid(seedValue,n,fair){
+export async function runRaid(seedValue,n,fair,options={}){
   const world=startingWorld(seedValue,n);
+  if(options.learning){
+    Object.assign(world.game,{advisorLearningEnabled:true,advisorLearningModel:normalizeLearningModel(options.learningModel)||emptyLearningModel(),advisorLearningSource:"local"});
+  }
+  if(options.incumbentVariant){
+    Object.assign(world.game,{advisorOutcomeEnabled:true,advisorOutcomeProfile:{revision:1,policies:{[n]:options.incumbentVariant}}});
+  }
+  if(options.variant){
+    Object.assign(world.game,{advisorOutcomeEnabled:true,advisorOutcomeVariant:options.variant,advisorOutcomeExperimentSeat:options.applyAll?null:options.focalSeat});
+  }
   resetMemory();seed(base,world.game);for(const {id,...p} of world.players)seed(playerPath(id),p);
   const originalRandom=Math.random,originalNow=Date.now;
   Math.random=rng(seedValue^0xA341316C);let t=1700000000000;Date.now=()=>t;
@@ -82,7 +93,16 @@ async function runRaid(seedValue,n,fair){
     ops:logs.filter(x=>x.kind==="BOT_OPS").map(x=>x.choice),
     opsRows:logs.filter(x=>x.kind==="BOT_OPS").map(x=>({choice:x.choice,playerId:x.playerId,round:x.round,disc:x.discProfile,passReason:x.passReason})),
     scentObservations:logs.filter(x=>x.kind==="BOT_DECISION").reduce((n,x)=>n+(x.fairAudit?.observedCurrentDecisions||[]).filter(y=>y.source==="scentCheck").length,0),
-    fairAudits:logs.filter(x=>x.fairAudit).length};
+    fairAudits:logs.filter(x=>x.fairAudit).length,
+    ...(options.focalSeat?{focalTrace:logs.filter(x=>x.playerId===options.focalSeat).map(x=>({round:x.round,phase:x.phase,kind:x.kind,choice:x.choice,card:x.fairAudit?.candidateScores?.[0]?.cardName||null,params:x.fairAudit?.candidateScores?.[0]?.params||{},information:x.fairAudit?.information||null,variant:x.fairAudit?.outcomeVariant||null}))}:{}),
+    ...(options.exportLearningRaid&&g.status==="finished"&&!error?{learningRaid:{
+      mode:"synthetic-offline",gameId:options.gameId||"synthetic-"+seedValue,
+      game:{code:options.gameId||"synthetic-"+seedValue,testBuild:"advisor-synthetic-offline",advisorMode:"fair",status:g.status,phase:g.phase,round:g.round,
+        eventRevealed:g.eventRevealed,eventTrack:g.eventTrack.map((x,i)=>g.eventRevealed[i]?x:null),createdAt:options.createdAt||new Date().toISOString()},
+      players:players.map(p=>({id:p.id,name:p.id===options.focalSeat?"Klaus (simulation)":p.name,isBot:true,score:p.score??0,dashed:!!p.dashed,caught:!!p.caught,sackBonus:p.sackBonus??0})),
+      actions:logs.map(x=>({id:x.id,round:x.round,phase:x.phase,kind:x.kind,choice:x.choice,playerId:x.playerId,discProfile:x.discProfile,botColor:x.botColor,at:x.at,createdAt:x.createdAt,passReason:x.passReason,fairAudit:x.fairAudit})),
+    }}:{})
+  };
 }
 function summarize(results) {
   const valid=results.filter(x=>x.finished&&!x.error),players=valid.flatMap(x=>x.players),score=players.map(p=>p.score);
@@ -101,6 +121,7 @@ function summarize(results) {
     caught:players.filter(p=>p.caught).length,dashed:players.filter(p=>p.dashed).length,players:players.length,
     moves:count(valid.flatMap(r=>r.moves)),decisions:count(valid.flatMap(r=>r.decisions)),ops:count(valid.flatMap(r=>r.ops)),fairAudits:valid.reduce((s,r)=>s+r.fairAudits,0)};
 }
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
 const runs=Number(process.argv[2]||10);
 const seedStart=Number(process.env.BENCH_SEED_START||1);
 const sizes=process.argv[3]?[Number(process.argv[3])]:[4,7];
@@ -113,3 +134,6 @@ for(const n of sizes)for(const mode of modes){
   report.groups[n+" seats / "+mode]=summarize(results);
 }
 console.log(JSON.stringify(report,null,2));
+
+
+}

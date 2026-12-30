@@ -2,6 +2,7 @@
 // Scores are heuristic expected-value proxies, not calibrated win probabilities.
 import { getActionDefByName } from "../../cards.js";
 import { learnedDashProbability } from "./learningModel.js";
+import { exitAware,comboAware } from "./outcomePolicy.js";
 const COLORS=["RED","YELLOW","GREEN","BLUE"];
 const DRAW_EV=58/36; // 20 eggs*1 + 10 hens*2 + 6 prize hens*3
 const STYLES={
@@ -141,6 +142,15 @@ function informationValue(v,config) {
   const after=d.reduce((s,e)=>s+e.probability*Math.max(...decisionCandidates(v,config,[{eventId:e.eventId,probability:1}]).map(x=>x.score)),0);
   return Math.max(0,after-before);
 }
+// Project the decision from current LEGAL information; this is a soft
+// planning signal, not a queued decision or a forced exit.
+function projectedExit(v,config){
+  const options=decisionCandidates(v,config);
+  const dash=options.find(x=>x.choice==="DASH");
+  const stay=Math.max(...options.filter(x=>x.choice!=="DASH").map(x=>x.score));
+  return !!dash&&dash.risk!==null&&dash.risk<=.20&&dash.score>stay+.20;
+}
+const bestDecisionUtility=(v,config)=>Math.max(...decisionCandidates(v,config).map(x=>x.score));
 function moveCandidates(v,config) {
   if(!v.availability.move)return [];
   const c=[];
@@ -149,7 +159,7 @@ function moveCandidates(v,config) {
   if(v.actionDeckCount>0) {
     const hasProtection=v.me.hand.some(c=>["Den Signal","Burrow Beacon","Molting Mask","Mask Swap","Hold Still"].includes(c));
     const need=v.me.hand.length===0?1.4:v.me.hand.length<2?1.08:v.me.hand.length<=3&&!hasProtection&&roundLeft(v)>3?.98:v.me.hand.length<4?.62:.15;
-    const time=roundLeft(v)>1?1:.5;
+    const time=(roundLeft(v)>1?1:.5)*(exitAware(v)&&projectedExit(v,config) ? .28 : 1);
     add("FORAGE",Math.min(2,v.actionDeckCount)*need*time*(config.forage??1),"Meer action cards geven tactische opties, maar kosten een MOVE.");
   }
   const availablePositions=Array.from({length:Math.max(0,v.trackLength-v.eventCursor)},(_,i)=>v.eventCursor+i)
@@ -157,8 +167,11 @@ function moveCandidates(v,config) {
   if(!v.flags.scatter&&availablePositions.length) {
     const target=availablePositions[0];
     const value=target===v.eventCursor?informationValue(v,config):.3;
+    const plannedCombo=comboAware(v)&&target===v.eventCursor?
+      Math.min(.65,(v.me.hand.includes("Nose for Trouble")?.45:0)+(v.me.hand.some(c=>["Den Signal","Burrow Beacon","Mask Swap","Molting Mask"].includes(c))?.25:0)):0;
+    const futureDiscount=exitAware(v)&&target!==v.eventCursor&&projectedExit(v,config) ? .25 : 1;
     const sameDen=others(v).filter(p=>p.denColor===v.me.denColor).length;
-    add("SCOUT",config.info*(Math.min(value,1.8)+.35+(v.me.lootPoints>=5?.25:0)+sameDen*.06),"Verken een nog onbekende positie; deel de kennis met je Den.",{position:target+1});
+    add("SCOUT",futureDiscount*config.info*(Math.min(value,1.8)+plannedCombo+.35+(v.me.lootPoints>=5?.25:0)+sameDen*.06),"Verken een nog onbekende positie; deel de kennis met je Den."+(plannedCombo? " Je hand biedt een nuttige combinatie met SCOUT.":""),{position:target+1});
   }
   // SHIFT is free in the fair strategy. Rank its strategic benefit against every
   // other MOVE; no hard cooldown, payment, minimum loot or per-raid quota.
@@ -197,11 +210,11 @@ function moveCandidates(v,config) {
   return c;
 }
 const OPS_RESTRAINT_SCALE=1.0; // calibration knob; not a card limit
-function futureCardValue(v,card){
+function futureCardValue(v,card,config){
   const horizon=Math.min(1,roundLeft(v)/5)*(v.roosterSeen>=2?.35:1);
   const protective=["Den Signal","Molting Mask","Mask Swap","Burrow Beacon"].includes(card);
   const base=protective?.82:card==="Nose for Trouble"?.55:card==="Pack Tinker"?.48:card==="Scent Check"?.42:.25;
-  return horizon*base*(protective&&v.me.burrowRemaining===0?1.25:1);
+  return horizon*base*(protective&&v.me.burrowRemaining===0?1.25:1)*(exitAware(v)&&projectedExit(v,config) ? .12 : 1);
 }
 function opsCandidates(v,config,allowPack=true) {
   if(!v.availability.actions)return [];
@@ -212,7 +225,7 @@ function opsCandidates(v,config,allowPack=true) {
   // Marginal tactical gain competes with saved cards and future alternatives.
   // This remains soft: a second/third play can win whenever the benefit justifies it.
   const add=(card,gain,reason,params={})=>{
-    const cost=OPS_RESTRAINT_SCALE*(.08+horizon*(.16/Math.max(1,v.me.hand.length)+.32*futureCardValue(v,card))+.14*v.me.actionsPlayedThisRound);
+    const cost=OPS_RESTRAINT_SCALE*(.08+horizon*(.16/Math.max(1,v.me.hand.length)+.32*futureCardValue(v,card,config))+.14*v.me.actionsPlayedThisRound);
     c.push({kind:"ACTIONS",key:card+JSON.stringify(params),choice:"PLAY",cardName:card,score:gain-cost,risk:null,reason,params:{...params,tacticalGain:gain,reserveCost:cost}});
   };
   for(const cardName of new Set(v.me.hand)) {
@@ -223,7 +236,10 @@ function opsCandidates(v,config,allowPack=true) {
       case "DEN_SIGNAL":{
         if(v.me.denColor&&!v.flags.denImmune[v.me.denColor]){
           const gain=probability(v,"DOG_CHARGE")+probability(v,"SECOND_CHARGE")+probability(v,"DEN_"+v.me.denColor);
-          add(name,gain*(v.me.lootPoints+2)*config.risk,"Bescherm je Den tegen de toepasselijke vang-events.",{color:v.me.denColor});
+          const shielded={...v,flags:{...v.flags,denImmune:{...v.flags.denImmune,[v.me.denColor]:true}}};
+          const utilityGain=comboAware(v)?Math.max(0,bestDecisionUtility(shielded,config)-bestDecisionUtility(v,config))*1.15:gain*(v.me.lootPoints+2)*config.risk;
+          const teamBenefit=comboAware(v)?gain*.25*others(v).filter(p=>p.denColor===v.me.denColor).length:0;
+          add(name,utilityGain+teamBenefit,comboAware(v)?"Bescherm je Den als dit de beste vervolgkeuze werkelijk verbetert.":"Bescherm je Den tegen de toepasselijke vang-events.",{color:v.me.denColor});
         }break;
       }
       case "NOSE_FOR_TROUBLE":{
@@ -232,12 +248,12 @@ function opsCandidates(v,config,allowPack=true) {
         break;
       }
       case "BURROW_BEACON":
-        if(rival.length&&!v.flags.lockEvents&&roundLeft(v)>0)add(name,nextKnown(v)&&nextRisk<.3?1.3:0.05,"Zet een gunstige bekende Event Track vast tegen latere wissels.");
+        if(rival.length&&!v.flags.lockEvents&&roundLeft(v)>0)add(name,(nextKnown(v)&&nextRisk<.3?1.3:0.05)+(comboAware(v)&&nextKnown(v)&&v.flags.myPredictionId===events(v)[0]?.eventId? .65:0),"Zet een gunstige bekende Event Track vast tegen latere wissels.");
         break;
       case "HOLD_STILL":
         if(rival.length)add(name,nextKnown(v)&&nextRisk<.2?1.1:0.1,"Stop tegenreacties wanneer jouw positie al gunstig is.");break;
       case "KICK_UP_DUST":
-        if(!v.flags.lockEvents&&roundLeft(v)>0)add(name,nextKnown(v)&&nextRisk>.7?(v.me.lootPoints+1)*.28*config.risk:0.05,"Verander een ongunstige bekende toekomstige track; na schudden is kennis niet meer zeker.");break;
+        if(!v.flags.lockEvents&&roundLeft(v)>0)add(name,(nextKnown(v)&&nextRisk>.7?(v.me.lootPoints+1)*.28*config.risk:0.05)-(comboAware(v)&&nextKnown(v)&&v.flags.myPredictionId===events(v)[0]?.eventId?DRAW_EV*.60:0),"Verander een ongunstige bekende toekomstige track; na schudden is kennis niet meer zeker.");break;
       case "MOLTING_MASK":
         if(v.me.denColor){
           const gain=probability(v,"DEN_"+v.me.denColor);
@@ -284,12 +300,12 @@ function opsCandidates(v,config,allowPack=true) {
         const baseline=opsCandidates(v,config,false);
         const bestFor=(nm,options)=>Math.max(0,...options.filter(x=>x.cardName===nm).map(x=>x.score-.30));
         for(const give of new Set(v.me.hand.filter(n=>n!=="Pack Tinker"))){
-          const giveValue=bestFor(give,baseline)+futureCardValue(v,give);
+          const giveValue=bestFor(give,baseline)+futureCardValue(v,give,config);
           for(const take of v.publicDiscard.filter(x=>x.name!==give&&x.name!=="Pack Tinker"&&getActionDefByName(x.name))){
             const hand=[...v.me.hand];hand.splice(hand.indexOf("Pack Tinker"),1);hand[hand.indexOf(give)]=take.name;
             const candidateView={...v,me:{...v.me,hand,actionsPlayedThisRound:v.me.actionsPlayedThisRound+1}};
             const after=opsCandidates(candidateView,config,false);
-            const takeValue=bestFor(take.name,after)+futureCardValue(v,take.name);
+            const takeValue=bestFor(take.name,after)+futureCardValue(v,take.name,config);
             add(name,takeValue-giveValue,"Ruil een minder bruikbare kaart voor aantoonbaar meer tactische of toekomstige waarde.",{giveName:give,takeUid:take.uid,takeName:take.name});
           }
         }break;
@@ -323,4 +339,4 @@ export function explainOption(v,x) {
 }
 export const FAIR_STRATEGY_VERSION="fair-heuristic-v5";
 
-export const fairStrategyVersion=view=>view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;
+export const fairStrategyVersion=view=>view?.outcomeVariant?"fair-heuristic-v7-experiment":view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;

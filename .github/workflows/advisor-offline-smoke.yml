@@ -10,6 +10,7 @@ on:
       - advisor/strategic-actions
       - advisor/learning-engine
       - advisor/continuous-learning
+      - advisor/outcome-learning
 permissions:
   contents: read
 jobs:

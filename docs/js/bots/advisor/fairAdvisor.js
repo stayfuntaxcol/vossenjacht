@@ -52,6 +52,7 @@ export function getFairAdvisorHint(input) {
       ...(v.learningSource==="central"?["Centraal gevalideerd profiel, revisie "+v.learningRevision+(v.learningRevision===0?" (startmodel, nog geen promotie).":".")]:[]),
       ...(a.options[0]?.key&&a.options[0].key===b.options[0]?.key?["Beide speelstijlen kiezen hier dezelfde beste optie. Een andere keuze is geen automatisch beter offensief of defensief advies."]:[]),
     ]:[]),
+    ...(v.outcomeVariant?["Strategieproef: "+(v.outcomeVariant==="exit-aware"?"ontsnapping meewegen vóór het verzamelen van kaarten.":v.outcomeVariant==="combo-aware"?"combinaties alleen met legale informatie plannen.":"ontsnapping en kaartcombinaties samen wegen.")]:[]),
     "Kansberekeningen zijn eerste modelinschattingen, geen garanties.",
   ];
   return {

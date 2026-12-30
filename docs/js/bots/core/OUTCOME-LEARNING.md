@@ -1,0 +1,18 @@
+# Outcome learning v7 — matched policy experiments
+
+The private learning loop extracts one outcome observation per player-RAID, labels it with final score, fractional tie-aware win share and capture, and records the presence of legal move/action combinations. The raw labels are postgame data, never allowed inside a live pre-decision view. Repeated turns from the same RAID are not independent; these associations generate hypotheses, not causal card valuations.
+
+The first candidates were (1) **exit-aware**: softly discount FORAGE and information reserved for future rounds if the current lawful scoring estimate suggests an imminent safe DASH; reduce the future value of trading for unused cards; (2) **combo-aware**: value SCOUT when our own hand enables Nose for Trouble, protection, or a track lock; evaluate protection against alternative DECISION utility; account for already correct Nose prediction when considering Dust; (3) **joint**. No mandatory behaviors or fixed card cap. All three are opt-in only.
+
+Run `node --import ./tests/support/offline-loader.mjs tests/offline/outcome-experiment.mjs 150 8100 4`. Same initial seed and a rotating focal bot, three incumbent bots, real game engine and bot executor, no Firebase; different policies may legitimately lead to different future random draws. For follow-up experiments specify a candidate variant list and optionally the current incumbent: `... 150 12001 4 combo-aware,joint exit-aware`. Non-focal seats use the incumbent, not the challenger. Score includes actual Loot Sack allocation. A tie contributes 1/n to the win share.
+
+Calibration (150 matched seeds, 4 players, control scores 6.533): exit-aware 6.927 (+0.393), combo-aware 6.327 (-0.207), joint 6.587 (+0.053). The last two were not selected. While SCOUT + Nose correlated with higher scores in 4 completed real RAIDs and 10 earlier synthetic browser tests, incentivizing more combinations did not produce higher matched end scores. This is why the model does not promote an observed correlation by itself.
+
+Independent holdouts (selected exit-aware before viewing outcomes):
+- 4 seats, seeds 9001–9200: score 6.400 → 6.595, paired delta +0.195, approximate 95% interval +0.056 to +0.334; fractional winning share 25.25% → 26.00%; capture 15% unchanged; FORAGE followed by DASH 30 → 3.
+- 7 seats, seeds 10001–10150: score 6.007 → 6.080, paired delta +0.073, interval -0.059 to +0.206. Not strong enough; no promotion for 7 seats.
+- All-seat balance, 100 independent 4-seat seeds 11001–11100: mean player 6.038 → 6.170, winner 10.18 → 10.21, rounds 6.29 → 6.25, capture 18.5% → 18.75%, SHIFT 0.02/RAID unchanged, Action Cards 6.73 → 6.40/RAID. All RAIDs completed without stalls.
+
+The fixed first-step gate chooses calibration candidates by positive lower-bound paired score improvement, non-worse win-share point estimate, reasonable capture and no stalls; independently repeats that standard by seat count, rejects overlapping seeds and different incumbents. Use `node tests/offline/outcome-gate.mjs calibration.json holdout4.json holdout7.json` to reproduce the promotion recommendation. Validated outcome profile revision 1 enables exit-aware only for the experimental central 4-seat mode. No live release; do not infer human enjoyment or significant win-probability improvement from these tests.
+
+Next: keep collecting real and synthetic outcome rows independently; enrich existing action audit with pre-choice alternatives, own legal information and post-reveal outcomes; compare new candidate combinations against the incumbent on future independent seeds. Continue whole-RAID chronological validation for learned behavior predictions, separately from matched game-score policy experiments.

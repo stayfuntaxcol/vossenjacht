@@ -6,10 +6,11 @@ const PRIORS={D:.29,I:.24,S:.14,C:.19,B:.22,H:.22};
 const clamp=x=>Math.max(.04,Math.min(.90,x));
 const dateOf=raid=>{const t=raid.game?.createdAt;return typeof t==="string"?Date.parse(t):Number(t?.seconds)*1000;};
 export const initialState=()=>({version:1,champion:{revision:0,model:emptyLearningModel()},candidate:null,pending:null,history:[],reviewed:[]});
-function realRaids(raids){
+function scopedRaids(raids,cohort){
   const out=[],seen=new Set();
   for(const raid of raids){
-    if(raid?.game?.testBuild!=="advisor-v5-20261230"||raid?.game?.advisorMode!=="fair"||
+    const allowed=cohort==="synthetic"?raid?.game?.testBuild==="advisor-synthetic-offline"&&raid.mode==="synthetic-offline":raid?.game?.testBuild==="advisor-v5-20261230"&&raid.mode!=="synthetic-offline";
+    if(!allowed||raid?.game?.advisorMode!=="fair"||
        !raid.gameId||typeof raid.gameId!=="string"||seen.has(raid.gameId)||!Number.isFinite(dateOf(raid))||!completedDecisionRows(raid).length)continue;
     seen.add(raid.gameId);out.push(raid);
   }
@@ -44,10 +45,11 @@ function freezeCandidate(real,bootstrap){
   for(const raid of [...bootstrap,...real])model=updateLearningModel(model,raid);
   return model.observations?{model,trainedRealIds:real.map(r=>r.gameId),cutoff:real.length?dateOf(real.at(-1)):-1}:null;
 }
-export function advanceCycle(previous,{real=[],bootstrap=[]}={}){
+export function advanceCycle(previous,{real=[],bootstrap=[],cohort="real"}={}){
   const state=structuredClone(previous||initialState());
   if(state.version!==1||!normalizeLearningModel(state.champion?.model))throw Error("Invalid private cycle state");
-  const corpus=realRaids(real);
+  if(!["real","synthetic"].includes(cohort))throw Error("Unknown cohort");
+  const corpus=scopedRaids(real,cohort);
   const review=corpus.filter(r=>!state.reviewed.includes(r.gameId));
   state.reviewed=[...new Set([...state.reviewed,...review.map(r=>r.gameId)])];
   if(state.pending)return {state,review,status:"pending-validation-publish"};

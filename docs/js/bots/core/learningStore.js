@@ -2,6 +2,8 @@
 // is the anonymous aggregate model; processed game IDs stay on this device.
 import {emptyLearningModel,normalizeLearningModel,updateLearningModel} from "./learningModel.js";
 import {CENTRAL_LEARNING_PROFILE} from "./centralLearningProfile.js";
+import {VALIDATED_OUTCOME_PROFILE} from "./validatedOutcomeProfile.js";
+import {normalizeOutcomeProfile} from "./outcomePolicy.js";
 const KEY="vossenjacht.advisor.learning.v1";
 const browserStorage=()=>{try{return globalThis.localStorage;}catch{return null;}};
 const emptyState=()=>({model:emptyLearningModel(),processed:[]});
@@ -36,7 +38,9 @@ export function learningLobbyFields(enabled,storage=browserStorage(),source="loc
   if(source==="central"){
     const model=normalizeLearningModel(CENTRAL_LEARNING_PROFILE.model)||emptyLearningModel();
     const revision=Number.isSafeInteger(CENTRAL_LEARNING_PROFILE.revision)&&CENTRAL_LEARNING_PROFILE.revision>=0?CENTRAL_LEARNING_PROFILE.revision:0;
-    return {advisorMode:"fair",advisorLearningEnabled:true,advisorLearningSource:"central",advisorLearningRevision:revision,advisorLearningModel:model};
+    const strategy=normalizeOutcomeProfile(VALIDATED_OUTCOME_PROFILE);
+    return {advisorMode:"fair",advisorLearningEnabled:true,advisorLearningSource:"central",advisorLearningRevision:revision,advisorLearningModel:model,
+      ...(strategy?.revision>0&&Object.keys(strategy.policies).length?{advisorOutcomeEnabled:true,advisorOutcomeProfile:strategy}:{})};
   }
   return {advisorMode:"fair",advisorLearningEnabled:true,advisorLearningSource:"local",advisorLearningModel:loadLearningState(storage).model};
 }
