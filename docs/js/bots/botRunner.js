@@ -2,6 +2,7 @@
 // Autonomous bots for VOSSENJACHT (smart OPS flow + threat-aware decisions)
 
 import { getEventFacts, getActionFacts } from "./aiKit.js";
+import { resolveLeadFoxId } from "./core/fairPlayerView.js";
 import { makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
 import { isFairBotMode, selectFairBotOption, botOpsPlayFromOption, authorizedBotScentObservations, rememberPublicBotHistory } from "./core/fairBotPolicy.js";
 import { getActionDefByName } from "../cards.js";
@@ -616,28 +617,7 @@ function sumLootPoints(p) {
 }
 
 function computeIsLeadForPlayer(game, me, players) {
-  const myId = String(me?.id || "");
-
-  const leadId = String(game?.leadFoxId || "");
-  if (leadId && myId && leadId === myId) return true;
-
-  const leadName = String(game?.leadFox || "");
-  if (leadName && String(me?.name || "") && leadName === String(me.name)) return true;
-
-  const idxRaw = Number.isFinite(Number(game?.leadIndex)) ? Number(game.leadIndex) : null;
-  if (idxRaw === null) return false;
-
-  const orderedAll = Array.isArray(players)
-    ? [...players].sort((a, b) => (a?.joinOrder ?? 9999) - (b?.joinOrder ?? 9999))
-    : [];
-
-  // ✅ match host.js: leadIndex is op “actieve yard spelers”
-  const orderedActive = orderedAll.filter(isInYard);
-  const base = orderedActive.length ? orderedActive : orderedAll;
-  if (!base.length) return false;
-
-  const idx = ((idxRaw % base.length) + base.length) % base.length;
-  return String(base[idx]?.id || "") === myId;
+  return !!me?.id && resolveLeadFoxId(game,players)===me.id;
 }
 
 async function logBotDecision(db, gameId, payload) {
@@ -2936,7 +2916,7 @@ extraGameUpdates.opsVersion = Number(g.opsVersion || 0) + 1;
     if (fair && cardName === "Alpha Call" && play.targetId) {
       const activeOrdered = [...playersForOps].filter(isInYard).sort((a,b)=>(a.joinOrder??999999)-(b.joinOrder??999999));
       const newIndex=activeOrdered.findIndex(x=>x.id===play.targetId);
-      if (newIndex>=0) extraGameUpdates.leadIndex=newIndex;
+      if (newIndex>=0) {extraGameUpdates.leadIndex=newIndex;extraGameUpdates.leadFoxId=play.targetId;}
     }
 
     if (cardName === "Burrow Beacon") {
