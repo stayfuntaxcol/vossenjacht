@@ -75,7 +75,7 @@ test("scouted future positions remove their identities from the unknown bag with
   assert.equal(x.eventSlots[9].eventId,"DEN_YELLOW");
 });
 test("Scent Check observations are explicit, targeted, current and viewer specific",()=>{
-  const a=fixture(); a.game.phase="DECISION";
+  const a=fixture(); a.game.phase="DECISION";a.game.leadIndex=1;
   a.game.flagsRound.scentChecks=[{viewerId:"me",targetId:"rival"},{viewerId:"team",targetId:"me"}];
   assert.deepEqual(view(a).observedDecisions,[]);
   a.observations=[{source:"scentCheck",viewerId:"me",targetId:"rival",round:2,decision:"DASH",observedAtMs:100},
@@ -103,4 +103,14 @@ test("no references or mutation capabilities escape the view",()=>{
   assert.equal("eventTrack" in x,false); assert.equal("game" in x,false); assert.equal("actions" in x,false);
   a.game.eventTrack[0]="DEN_GREEN"; a.me.hand[0].name="Other";
   assert.equal(x.eventSlots[0].eventId,"SHEEPDOG_PATROL"); assert.equal(x.me.hand[0],"Den Signal");
+});
+
+test("Lead Fox sees only current round committed decisions; identity moves with Alpha Call or exit",()=>{
+  const a=fixture();a.game.phase="DECISION";a.game.leadFoxId="me";
+  a.players[1].decisionRound=2;a.players[2].decisionRound=1;
+  assert.deepEqual(view(a).observedDecisions,[{targetId:"rival",decision:"DASH",round:2,source:"leadFox",observedAtMs:0}]);
+  a.game.leadFoxId="rival";assert.deepEqual(view(a).observedDecisions,[]);
+  a.players[1].dashed=true;assert.equal(view(a).leadFoxId,null);
+  delete a.game.leadFoxId;assert.equal(view(a).leadFoxId,"me");
+  a.game.phase="ACTIONS";assert.deepEqual(view(a).observedDecisions,[]);
 });
