@@ -1,6 +1,6 @@
 // Human hint adapter for the same fair decision core that bots will consume.
 import { buildFairPlayerView } from "../core/fairPlayerView.js";
-import { evaluateFairOptions, explainOption, FAIR_STRATEGY_VERSION } from "../core/fairStrategy.js";
+import { evaluateFairOptions, explainOption, fairStrategyVersion } from "../core/fairStrategy.js";
 import { getEventById } from "../../cards.js";
 
 function label(v,o) {
@@ -15,11 +15,12 @@ function label(v,o) {
   return o.choice;
 }
 function riskLabel(o) {return o?.risk==null?"ONBEKEND":o.risk>=.55?"HOOG":o.risk>=.2?"MIDDEL":"LAAG";}
-function section(v,ranked) {
+function section(v,ranked,style) {
   const best=ranked.options[0],alt=ranked.options[1];
   return {pick:label(v,best),riskLabel:riskLabel(best),bullets:[
+    ...(v.learningModel?[style==="defensive"?"Doel: buit behouden, risico beperken en zekerheid zoeken.":"Doel: meer buit en tactisch voordeel, met afgewogen extra risico."]:[]),
     explainOption(v,best),
-    ...(alt?[(alt.kind==="ACTIONS"&&alt.choice==="PLAY"&&alt.score<.15?"Niet aanbevolen: ":"Alternatief: ")+label(v,alt)+". "+alt.reason]:[]),
+    ...(alt?[(alt.kind==="ACTIONS"&&alt.choice==="PLAY"&&alt.score<.15?"Niet aanbevolen: ":"Alternatief: ")+label(v,alt)+". "+(v.learningModel?explainOption(v,alt):alt.reason)]:[]),
   ]};
 }
 // The player cache historically retained only ACTIONS. Keep a separate,
@@ -36,7 +37,7 @@ export function collectAdvisorDecisionRows(rows) {
 export function getFairAdvisorHint(input) {
   const v=buildFairPlayerView(input);
   const a=evaluateFairOptions(v,{style:"defensive"}), b=evaluateFairOptions(v,{style:"aggressive"});
-  const def=section(v,a),agg=section(v,b);
+  const def=section(v,a,"defensive"),agg=section(v,b,"aggressive");
   const known=v.nextEvent.kind==="known";
   const name=known?getEventById(v.nextEvent.events[0].eventId)?.title:null;
   const commonBullets=[
@@ -46,10 +47,14 @@ export function getFairAdvisorHint(input) {
     "Eigen buit: "+v.me.lootPoints+" punten; HIDE "+(v.me.burrowRemaining?"beschikbaar":"verbruikt")+".",
     ...(v.me.isLead&&["DECISION","REVEAL"].includes(v.phase)?["Lead Fox: "+v.observedDecisions.filter(x=>x.source==="leadFox").length+" vastgelegde keuzes van andere vossen bekend."]:[]),
     ...(v.phase==="DECISION"&&v.flags.followTargetId?[`Follow the Tail: je uiteindelijke keuze kan worden overgenomen van ${v.playersPublic.find(p=>p.id===v.flags.followTargetId)?.name||"de gekozen vos"}. ${v.playersPublic.find(p=>p.id===v.flags.followTargetId)?.denColor===v.me.denColor?"Zelfde Den, maar jullie HIDE/buit/doel kunnen verschillen.":"Andere Den: diens veilige keuze kan voor jou gevaarlijk zijn."}`]:[]),
+    ...(v.learningModel?[
+      "Leerprofiel: "+v.learningModel.raids+" afgeronde RAIDs, "+v.learningModel.observations+" keuzes; voorspellingen blijven schattingen.",
+      ...(a.options[0]?.key&&a.options[0].key===b.options[0]?.key?["Beide speelstijlen kiezen hier dezelfde beste optie. Een andere keuze is geen automatisch beter offensief of defensief advies."]:[]),
+    ]:[]),
     "Kansberekeningen zijn eerste modelinschattingen, geen garanties.",
   ];
   return {
-    version:FAIR_STRATEGY_VERSION,phase:v.phase,
+    version:fairStrategyVersion(v),phase:v.phase,
     title:v.phase+" • eerlijke Advisor",risk:def.riskLabel,
     commonBullets,def,agg,
     bullets:[...commonBullets,"DEFENSIEF: "+def.pick,...def.bullets,"AANVALLEND: "+agg.pick,...agg.bullets],
