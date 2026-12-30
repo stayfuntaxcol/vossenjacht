@@ -8,7 +8,7 @@ function label(v,o) {
   if(o.kind==="ACTIONS"&&o.choice==="PLAY") {
     const target=v.playersPublic.find(p=>p.id===o.params?.targetId)?.name;
     const event=o.params?.eventId?getEventById(o.params.eventId)?.title:null;
-    return "Speel: "+o.cardName+(target?" → "+target:o.params?.color?" → "+o.params.color:event?" → "+event:"");
+    return "Speel: "+o.cardName+(o.params?.giveName&&o.params?.takeName?": "+o.params.giveName+" ↔ "+o.params.takeName:target?" → "+target:o.params?.color?" → "+o.params.color:event?" → "+event:"");
   }
   if(o.choice==="SCOUT")return "SCOUT "+o.params.position;
   if(o.choice==="SHIFT")return "SHIFT "+o.params.positions.join(" ↔ ");
@@ -19,7 +19,7 @@ function section(v,ranked) {
   const best=ranked.options[0],alt=ranked.options[1];
   return {pick:label(v,best),riskLabel:riskLabel(best),bullets:[
     explainOption(v,best),
-    ...(alt?["Alternatief: "+label(v,alt)+". "+alt.reason]:[]),
+    ...(alt?[(alt.kind==="ACTIONS"&&alt.choice==="PLAY"&&alt.score<.15?"Niet aanbevolen: ":"Alternatief: ")+label(v,alt)+". "+alt.reason]:[]),
   ]};
 }
 // The player cache historically retained only ACTIONS. Keep a separate,
@@ -45,6 +45,7 @@ export function getFairAdvisorHint(input) {
       "Volgende kaart: onbekend. Advies op basis van "+(v.nextEvent.events.length?"een schatting uit de openbare kaartverdeling.":"onvolledige kennis; wees voorzichtig."),
     "Eigen buit: "+v.me.lootPoints+" punten; HIDE "+(v.me.burrowRemaining?"beschikbaar":"verbruikt")+".",
     ...(v.me.isLead&&["DECISION","REVEAL"].includes(v.phase)?["Lead Fox: "+v.observedDecisions.filter(x=>x.source==="leadFox").length+" vastgelegde keuzes van andere vossen bekend."]:[]),
+    ...(v.phase==="DECISION"&&v.flags.followTargetId?[`Follow the Tail: je uiteindelijke keuze kan worden overgenomen van ${v.playersPublic.find(p=>p.id===v.flags.followTargetId)?.name||"de gekozen vos"}. ${v.playersPublic.find(p=>p.id===v.flags.followTargetId)?.denColor===v.me.denColor?"Zelfde Den, maar jullie HIDE/buit/doel kunnen verschillen.":"Andere Den: diens veilige keuze kan voor jou gevaarlijk zijn."}`]:[]),
     "Kansberekeningen zijn eerste modelinschattingen, geen garanties.",
   ];
   return {
