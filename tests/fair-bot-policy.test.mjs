@@ -9,7 +9,7 @@ const fixture=()=> {
 test("fair bot mode opt-in; legacy remains default",()=>{assert.equal(isFairBotMode({}),false);assert.equal(isFairBotMode({},true),true);assert.equal(isFairBotMode({advisorMode:"fair"}),true)});
 test("selected fair bot MOVE, OPS and DECISION do not change with hidden events or rival hand and decision",()=>{
   for(const phase of ["MOVE","ACTIONS","DECISION"]){
-    const a=fixture(),b=fixture();a.game.phase=b.game.phase=phase;
+    const a=fixture(),b=fixture();a.game.phase=b.game.phase=phase;a.game.leadIndex=b.game.leadIndex=1;
     b.game.eventTrack[1]="SILENT_ALARM";b.players[1].decision="BURROW";b.players[1].hand=[{name:"Other secret"}];
     assert.deepEqual(selectFairBotOption(a),selectFairBotOption(b));
   }
@@ -34,4 +34,11 @@ test("public decision memory never captures secret or pending-reveal choices",()
   a.game.eventRevealed[1]=true;h=rememberPublicBotHistory(h,a.game,a.players);
   assert.deepEqual(h,[{round:2,phase:"DECISION",playerId:"b",choice:"DECISION_DASH"}]);
   assert.deepEqual(rememberPublicBotHistory(h,a.game,a.players),h);
+});
+
+test("Lead BOT gets identical current-decision privilege; other BOT does not",()=>{
+  const a=fixture();a.game.phase="DECISION";a.game.leadFoxId="a";
+  const x=selectFairBotOption(a);assert.equal(x.audit.estimatedDashers,1);
+  a.players[1].decision="LURK";assert.equal(selectFairBotOption(a).audit.estimatedDashers,0);
+  a.game.leadFoxId="b";const y=selectFairBotOption(a);a.players[1].decision="DASH";assert.deepEqual(selectFairBotOption(a),y);
 });
