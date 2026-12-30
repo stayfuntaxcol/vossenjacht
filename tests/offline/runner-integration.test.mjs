@@ -4,6 +4,7 @@ import {getFirestore,resetMemory,seed,read,readCollection} from "../support/memo
 import {executeBotJob} from "../../docs/js/bots/botRunner.js";
 import {resolveAfterReveal} from "../../docs/js/engine.js";
 import {getCurrentScoutRecords} from "../../docs/js/bots/core/scoutKnowledge.js";
+import {allocateLootSackBonus} from "../../docs/js/sackBonus.js";
 
 const db=getFirestore(), gameId="offlineRaid", base="games/"+gameId, pp=id=>base+"/players/"+id;
 const track=["SHEEPDOG_PATROL","DEN_BLUE","DOG_CHARGE","DEN_RED","ROOSTER_CROW","HIDDEN_NEST","ROOSTER_CROW","DEN_GREEN","MAGPIE_SNITCH","DEN_YELLOW","SECOND_CHARGE","ROOSTER_CROW"];
@@ -108,4 +109,17 @@ test("actual fair SHIFT is free even with no loot or with valuable loot",async()
     assert.equal(read(base).eventTrackVersion,before.eventTrackVersion+1);
     assert.notDeepEqual(read(base).eventTrack,before.eventTrack);
   }
+});
+
+test("real end-round engine allocates remainder lottery, updates identical leaderboard share",async()=>{
+  const sack=[{t:"Prize Hen",v:3},{t:"Hen",v:2},{t:"Hen",v:2},{t:"Prize Hen",v:3},{t:"Prize Hen",v:3},{t:"Hen",v:2},{t:"Hen",v:2}];
+  setup("REVEAL",{eventIndex:12,currentEventId:"ROOSTER_CROW",eventRevealed:Array(12).fill(true),roosterSeen:3,raidEndedByRooster:true,sack,sackRemainderSeed:123},
+    {decision:"DASH",loot:[],lootShare:0},{dashed:true,loot:[],lootShare:99});
+  seed(pp("c"),{name:"C",color:"RED",joinOrder:2,inYard:true,decision:"DASH",loot:[],hand:[]});
+  seed(pp("d"),{name:"D",color:"YELLOW",joinOrder:3,inYard:true,decision:"LURK",loot:[{t:"Egg",v:1}],hand:[]});
+  const expected=allocateLootSackBonus(17,["a","b","c"].map(id=>({id,dashed:true})),123);
+  await resolveAfterReveal(gameId);
+  for(const id of ["a","b","c"]){const p=read(pp(id));assert.equal(p.sackBonus,expected.bonusById.get(id));assert.equal(p.lootShare,p.sackBonus);assert.equal(p.score,p.sackBonus);}
+  assert.equal(read(pp("d")).score,0);
+  assert.deepEqual(read(base).sackRemainderWinnerIds,expected.remainderWinnerIds);
 });
