@@ -26,3 +26,20 @@ All seats are autonomous bots: 4 and 7 seats approximate the table sizes with 3 
 Fair bots actually SCOUT (466 and 536 times); legacy did not SCOUT. The fair baseline is stable in these sequential tests and safer, but too quick to end raids, uses fewer action cards, and produces lower winner scores. Examples of legacy stalls occur when both draw decks empty and MOVE does not progress. The test records the stall rather than pretending the raid was completed. These are engineering findings, not human playtest statistics. Keep fair and legacy opt-in modes separate, preserve game rules, and tune only fair's advisory weights in a later commit.
 
 No user-provided historical Firebase JSON exports are included in this repository. All simulated records are synthetic; the committed JSON is aggregate results only.
+
+## Fair strategy v3 — tuning and independent validation
+
+We tested multiple fair-only heuristic settings on seeds 101–200, then selected v3 (moderate longer-loot horizon, less premature DASH, greater value of FORAGE where protection is lacking, capped SCOUT value). v2 was a more aggressive longer-horizon alternative; it produced a lower average 4-seat score than v1, so it was not promoted. All changes are ranking weights and opportunity estimates; the fair information boundary and legacy policy are unchanged.
+
+Untouched validation seeds 201–300, compared against v1 using identical initial seeds:
+
+| Seats / fair policy | Completed | Avg rounds | Mean score/player | Mean winner score | Caught |
+|---|---:|---:|---:|---:|---:|
+| 4 v1 | 100/100 | 4.56 | 5.68 | 8.30 | 51/400 |
+| 4 v3 | 100/100 | 5.87 | 6.18 | 10.37 | 82/400 |
+| 7 v1 | 100/100 | 5.06 | 5.29 | 8.95 | 112/700 |
+| 7 v3 | 100/100 | 6.60 | 5.93 | 10.77 | 150/700 |
+
+v3 increased mean per-player score by 8.8% (four seats) and 12.0% (seven seats), mean winner score by 24.9% and 20.3%, and mean raid length by 1.31 and 1.54 rounds. More danger is now tolerated, so capture rates rise from 12.8% to 20.5% and 16.0% to 21.4%; this is the trade-off, not an unconditional improvement. There were no stalls in these fair validation runs. v3 reaches a best observed score of 19 in four seats and 21 in seven seats. FORAGE also increases: 69→301 and 132→593. Choice of playstyle remains a gameplay design decision.
+
+The complete synthetic comparison and validation aggregates (600 + 400 attempted runs) are in benchmark-tuning-results.json. Reproduce v1 by running the same command from branch advisor/offline-benchmark, and v3 from advisor/tuned-fair-strategy with BENCH_SEED_START=201. Do not equate aggregate simulations with production performance or human enjoyment. End-to-end browser, Firestore rules, concurrency and human-play verification remain pending.
