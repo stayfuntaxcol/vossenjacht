@@ -2,7 +2,7 @@
 // Autonomous bots for VOSSENJACHT (smart OPS flow + threat-aware decisions)
 
 import { getEventFacts, getActionFacts } from "./aiKit.js";
-import { resolveLeadFoxId } from "./core/fairPlayerView.js";
+import { resolveLeadFoxId, orderLeadLast } from "./core/fairPlayerView.js";
 import { makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./core/scoutKnowledge.js";
 import { isFairBotMode, selectFairBotOption, botOpsPlayFromOption, authorizedBotScentObservations, rememberPublicBotHistory } from "./core/fairBotPolicy.js";
 import { getActionDefByName } from "../cards.js";
@@ -3529,7 +3529,8 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
     }
 
     if (g.phase === "DECISION") {
-      const b = bots.find((x) => canBotDecide(g, x));
+      const eligible=bots.filter(x=>canBotDecide(g,x));
+      const b=(isFairBotMode(g,hostOptIn)?orderLeadLast(g,eligible,latestPlayers):eligible)[0];
       return b ? { kind: "DECISION", botId: b.id } : null;
     }
 
