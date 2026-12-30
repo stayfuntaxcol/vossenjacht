@@ -40,7 +40,7 @@ async function runRaid(seedValue,n,fair){
       let g=read(base);if(g.status==="finished")break;
       const yard=ordered().filter(active);if(!yard.length)throw Error("No yard players before round "+round);
       const leadIndex=round===1?g.leadIndex%yard.length:(g.leadIndex%yard.length+1)%yard.length;
-      seed(base,{...g,status:"round",round,phase:"MOVE",currentEventId:null,pendingReveal:null,movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0,opsHoldUntilMs:0,discardThisRoundActionIds:[],denIntel:{},flagsRound:flags(),leadIndex});
+      seed(base,{...g,status:"round",round,phase:"MOVE",currentEventId:null,pendingReveal:null,movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0,opsHoldUntilMs:0,discardThisRoundActionIds:[],flagsRound:flags(),leadIndex});
       for(const p of yard){await job("MOVE",p.id);if(!read(base).movedPlayerIds.includes(p.id))throw Error("MOVE stalled "+p.id+" r"+round+" deck "+read(base).lootDeck.length+"/"+read(base).actionDeck.length);}
       const order=[...yard.slice(leadIndex),...yard.slice(0,leadIndex)].map(p=>p.id);
       g=read(base);
