@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {selectFairBotOption,botOpsPlayFromOption,authorizedBotScentObservations,rememberPublicBotHistory,isFairBotMode} from "../docs/js/bots/core/fairBotPolicy.js";
+import {selectFairBotOption,botOpsPlayFromOption,authorizedBotScentObservations,rememberPublicBotHistory,isFairBotMode,chooseFairDecisionActor} from "../docs/js/bots/core/fairBotPolicy.js";
 const fixture=()=> {
   const me={id:"a",name:"A",color:"GREEN",inYard:true,joinOrder:0,hand:[{name:"Nose for Trouble"}],loot:[{t:"Hen"}],scoutPeek:{round:2,trackVersion:1,index:1,eventId:"HIDDEN_NEST",by:"a"}};
   const b={id:"b",name:"B",color:"RED",inYard:true,joinOrder:1,decision:"DASH",decisionRound:2,hand:[{name:"private"}],loot:[{t:"Prize Hen"}]};
@@ -41,4 +41,22 @@ test("Lead BOT gets identical current-decision privilege; other BOT does not",()
   const x=selectFairBotOption(a);assert.equal(x.audit.estimatedDashers,1);
   a.players[1].decision="LURK";assert.equal(selectFairBotOption(a).audit.estimatedDashers,0);
   a.game.leadFoxId="b";const y=selectFairBotOption(a);a.players[1].decision="DASH";assert.deepEqual(selectFairBotOption(a),y);
+});
+
+test("Scent BOT waits for selected bot; then it may read that choice",()=>{
+  const a=fixture();a.game.phase="DECISION";a.game.flagsRound.scentChecks=[{viewerId:"a",targetId:"b"}];a.players[1].decision=null;a.players[1].decisionRound=null;
+  a.me.isBot=a.players[1].isBot=true;
+  assert.equal(chooseFairDecisionActor(a.game,a.players,a.players).id,"b");
+  assert.deepEqual(authorizedBotScentObservations(a.game,a.me,a.players),[]);
+  a.players[1].decision="DASH";a.players[1].decisionRound=2;
+  assert.equal(chooseFairDecisionActor(a.game,[a.me],a.players).id,"a");
+  assert.equal(authorizedBotScentObservations(a.game,a.me,a.players)[0].decision,"DASH");
+});
+test("Scent scheduling breaks bot cycles; human wait allows bounded fallback",()=>{
+  const a=fixture();a.game.phase="DECISION";a.players[1].decision=null;a.players[1].decisionRound=1;a.me.isBot=true;a.players[1].isBot=true;
+  a.game.flagsRound.scentChecks=[{viewerId:"a",targetId:"b"},{viewerId:"b",targetId:"a"}];
+  assert.ok(chooseFairDecisionActor(a.game,a.players,a.players));
+  a.players[1].isBot=false;
+  assert.equal(chooseFairDecisionActor(a.game,[a.me],a.players),null);
+  assert.equal(chooseFairDecisionActor(a.game,[a.me],a.players,{allowHumanFallback:true}).id,"a");
 });
