@@ -2268,7 +2268,7 @@ initAuth(async (authUser) => {
     stopBots();
     stopBots = null;
   }
-  stopBots = startBotRunner({ db, gameId, addLog, isBoardOnly, hostUid });
+  stopBots = startBotRunner({ db, gameId, addLog, isBoardOnly, hostUid, hostOptIn: params.get("advisor")==="fair" });
 
   // ✅ BOT toevoegen knop blijft in host.js (alleen create bot-player)
   if (addBotBtn) {
