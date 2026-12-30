@@ -27,7 +27,7 @@ function startingWorld(seedValue,n){
   const colors=["RED","GREEN","BLUE","YELLOW"];const offset=Math.floor(r()*colors.length);
   const players=Array.from({length:n},(_,i)=>({id:"seat"+i,name:"Seat "+(i+1),isBot:true,color:colors[(i+offset)%4],den:colors[(i+offset)%4],joinOrder:i,inYard:true,dashed:false,caught:false,burrowUsedThisRaid:false,decision:null,hand:[actionDeck.pop(),actionDeck.pop(),actionDeck.pop()],loot:[]}));
   const sack=[lootDeck.pop()],leadIndex=Math.floor(r()*n);
-  return {game:{status:"raid",phase:"MOVE",round:0,raidStarted:true,botsEnabled:true,currentEventId:null,eventTrack:track,eventRevealed:track.map(()=>false),eventTrackVersion:0,eventIndex:0,roosterSeen:0,raidEndedByRooster:false,actionDeck,lootDeck,sack,flagsRound:flags(),leadIndex,denIntel:{},actionDiscard:[],actionDiscardPile:[],movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0},players};
+  return {game:{status:"raid",phase:"MOVE",round:0,raidStarted:true,botsEnabled:true,currentEventId:null,eventTrack:track,eventRevealed:track.map(()=>false),eventTrackVersion:0,eventIndex:0,roosterSeen:0,raidEndedByRooster:false,actionDeck,lootDeck,sack,sackRemainderSeed:Math.floor(r()*0x100000000),flagsRound:flags(),leadIndex,denIntel:{},actionDiscard:[],actionDiscardPile:[],movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0},players};
 }
 async function runRaid(seedValue,n,fair){
   const world=startingWorld(seedValue,n);
