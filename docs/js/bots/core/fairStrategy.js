@@ -8,7 +8,7 @@ const STYLES={
   aggressive:{risk:0.82,loot:1.14,info:0.90,attack:1.2},
 };
 // DISC is a game-personality bias, not a hard restriction or a real-world diagnosis.
-const SHIFT_GAIN_SCALE=1.0; // offline calibration knob
+const SHIFT_GAIN_SCALE=0.75; // offline calibration knob
 const SHIFT_PROFILES={
   D:{gain:.95,stay:.38,attack:1.00,team:.15,intel:.22,uncertain:.35,distance:.06},
   I:{gain:.90,stay:.42,attack:.65,team:.18,intel:.13,uncertain:.13,distance:.03},
