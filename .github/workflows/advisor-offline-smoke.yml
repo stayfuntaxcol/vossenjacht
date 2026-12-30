@@ -1,0 +1,28 @@
+name: Advisor isolated smoke
+on:
+  push:
+    branches:
+      - advisor/player-smoke
+permissions:
+  contents: read
+jobs:
+  offline-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Unit tests
+        run: node --test tests/*.test.mjs
+      - name: Offline runner and engine integration
+        run: node --import ./tests/support/offline-loader.mjs --test tests/offline/runner-integration.test.mjs
+      - name: Install isolated test browser
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Isolated real player UI smoke
+        run: node --test tests/offline/player-smoke.test.mjs
