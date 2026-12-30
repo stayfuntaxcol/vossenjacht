@@ -74,7 +74,7 @@ function immediateOutcome(v,choice,config,dist=events(v)) {
   // Missing/contradictory knowledge must stay unknown. A conservative prior
   // is only used internally for ranking and is not exposed as a measured risk.
   const r0=r??(choice==="BURROW"?.12:.30);
-  const future=Math.min(roundLeft(v),v.roosterSeen>=2?1.4:v.roosterSeen===1?2.4:3.3);
+  const future=Math.min(roundLeft(v),v.roosterSeen>=2?1.3:v.roosterSeen===1?2.8:4.05);
   const carry=v.me.lootPoints;
   const share=sackShare(v);
   const lossSilent=dist.find(e=>e.eventId==="SILENT_ALARM")?.probability||0;
@@ -83,8 +83,8 @@ function immediateOutcome(v,choice,config,dist=events(v)) {
   const pPaint=dist.find(e=>e.eventId==="PAINT_BOMB_NEST")?.probability||0;
   const bonus=choice==="DASH"?(dist.find(e=>e.eventId==="HIDDEN_NEST")?.probability||0)*
     Math.min(hiddenNestExpected(v),v.lootDeckCount)*DRAW_EV:0;
-  const futureGain=choice==="DASH"?0:future*DRAW_EV*.72*config.loot;
-  const futureUncertainty=choice==="DASH"?0:Math.min(.34,.075*future+(v.roosterSeen===2?.06:0));
+  const futureGain=choice==="DASH"?0:future*DRAW_EV*.82*config.loot;
+  const futureUncertainty=choice==="DASH"?0:Math.min(.30,.055*future+(v.roosterSeen===2?.07:0));
   const hideCost=choice==="BURROW"?.55+future*.32:0;
   const utility=(carry-lostLeadLoot+share*(1-pPaint)+bonus+futureGain)*Math.pow(1-clamp(r0),config.risk)*
     (1-futureUncertainty)-hideCost;
@@ -110,7 +110,8 @@ function moveCandidates(v,config) {
   const add=(choice,score,reason,params={})=>c.push({kind:"MOVE",key:choice+JSON.stringify(params),choice,score,risk:null,reason,params});
   if(v.lootDeckCount>0)add("SNATCH",DRAW_EV*config.loot,"Neem één buitkaart; directe eigen score zonder extra kaartinvestering.");
   if(v.actionDeckCount>0) {
-    const need=v.me.hand.length===0?1.45:v.me.hand.length<2?1.0:v.me.hand.length<4?.55:.15;
+    const hasProtection=v.me.hand.some(c=>["Den Signal","Burrow Beacon","Molting Mask","Mask Swap","Hold Still"].includes(c));
+    const need=v.me.hand.length===0?1.4:v.me.hand.length<2?1.08:v.me.hand.length<=3&&!hasProtection&&roundLeft(v)>3?.98:v.me.hand.length<4?.62:.15;
     const time=roundLeft(v)>1?1:.5;
     add("FORAGE",Math.min(2,v.actionDeckCount)*need*time,"Meer action cards geven tactische opties, maar kosten een MOVE.");
   }
@@ -120,7 +121,7 @@ function moveCandidates(v,config) {
     const target=availablePositions[0];
     const value=target===v.eventCursor?informationValue(v,config):.3;
     const sameDen=others(v).filter(p=>p.denColor===v.me.denColor).length;
-    add("SCOUT",config.info*(value+.45+(v.me.lootPoints>=5?.35:0)+sameDen*.10),"Verken een nog onbekende positie; deel de kennis met je Den.",{position:target+1});
+    add("SCOUT",config.info*(Math.min(value,1.8)+.35+(v.me.lootPoints>=5?.25:0)+sameDen*.06),"Verken een nog onbekende positie; deel de kennis met je Den.",{position:target+1});
   }
   // Common human/bot candidate: conservative SHIFT valuation until cost
   // differences in engine rules are settled. Never scan hidden candidates.
@@ -231,4 +232,4 @@ export function explainOption(v,x) {
   }
   return x.reason;
 }
-export const FAIR_STRATEGY_VERSION="fair-heuristic-v1";
+export const FAIR_STRATEGY_VERSION="fair-heuristic-v3";
