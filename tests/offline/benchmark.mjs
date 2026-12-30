@@ -1,7 +1,7 @@
 import {getFirestore,resetMemory,seed,read,readCollection} from "../support/memory-firestore.mjs";
 import {executeBotJob} from "../../docs/js/bots/botRunner.js";
 import {resolveAfterReveal} from "../../docs/js/engine.js";
-import {rememberPublicBotHistory} from "../../docs/js/bots/core/fairBotPolicy.js";
+import {rememberPublicBotHistory,chooseFairDecisionActor} from "../../docs/js/bots/core/fairBotPolicy.js";
 import {orderLeadLast} from "../../docs/js/bots/core/fairPlayerView.js";
 
 const db=getFirestore(),gameId="synthetic",base="games/"+gameId,playerPath=id=>base+"/players/"+id;
@@ -56,7 +56,12 @@ async function runRaid(seedValue,n,fair){
       }
       g=read(base);seed(base,{...g,phase:"DECISION"});
       const decisionPlayers=ordered().filter(active);
-      for(const p of (fair?orderLeadLast(read(base),decisionPlayers,ordered()):decisionPlayers)){await job("DECISION",p.id);if(!read(playerPath(p.id)).decision)throw Error("DECISION stalled "+p.id+" r"+round);}
+      for(let j=0;j<decisionPlayers.length;j++){
+        const roster=ordered(),eligible=roster.filter(p=>active(p)&&!p.decision);
+        const p=fair?chooseFairDecisionActor(read(base),eligible,roster,{allowHumanFallback:true}):eligible[0];
+        if(!p)throw Error("No eligible DECISION in round "+round);
+        await job("DECISION",p.id);if(!read(playerPath(p.id)).decision)throw Error("DECISION stalled "+p.id+" r"+round);
+      }
       g=read(base);const pos=g.eventIndex,eventId=g.eventTrack[pos],revealed=[...g.eventRevealed];
       if(!eventId)throw Error("No next event to reveal");
       revealed[pos]=true;
@@ -75,6 +80,8 @@ async function runRaid(seedValue,n,fair){
     moveRows:logs.filter(x=>x.kind==="BOT_MOVE").map(x=>({choice:x.choice,disc:x.discProfile||"UNKNOWN",round:x.round})),
     decisions:logs.filter(x=>x.kind==="BOT_DECISION").map(x=>x.choice),
     ops:logs.filter(x=>x.kind==="BOT_OPS").map(x=>x.choice),
+    opsRows:logs.filter(x=>x.kind==="BOT_OPS").map(x=>({choice:x.choice,playerId:x.playerId,round:x.round,disc:x.discProfile,passReason:x.passReason})),
+    scentObservations:logs.filter(x=>x.kind==="BOT_DECISION").reduce((n,x)=>n+(x.fairAudit?.observedCurrentDecisions||[]).filter(y=>y.source==="scentCheck").length,0),
     fairAudits:logs.filter(x=>x.fairAudit).length};
 }
 function summarize(results) {
@@ -84,7 +91,11 @@ function summarize(results) {
   const rows=valid.flatMap(r=>r.moveRows);const shiftByDisc=Object.fromEntries(["D","I","S","C"].map(d=>{const a=rows.filter(x=>x.disc===d),shifts=a.filter(x=>x.choice==="MOVE_SHIFT").length;return [d,{moves:a.length,shifts,rate:a.length?shifts/a.length:0}]}));
   const shiftCounts=valid.map(r=>r.moves.filter(m=>m==="MOVE_SHIFT").length);
   const multipleShiftRounds=valid.reduce((sum,r)=>sum+Object.values(count(r.moveRows.filter(m=>m.choice==="MOVE_SHIFT").map(m=>m.round))).filter(n=>n>1).length,0);
-  return {shiftByDisc,raidsWithShift:shiftCounts.filter(n=>n>0).length,maxShiftsInRaid:Math.max(0,...shiftCounts),multipleShiftRounds,runs:results.length,finished:valid.length,stalls:results.length-valid.length,errors:results.filter(x=>x.error).slice(0,3).map(x=>({seed:x.seed,error:x.error.split("\n")[0]})),
+  const cards=valid.flatMap(r=>r.opsRows.filter(x=>x.choice!=="ACTION_PASS"));
+  const multi=valid.flatMap(r=>Object.values(count(r.opsRows.filter(x=>x.choice!=="ACTION_PASS").map(x=>x.round+":"+x.playerId))));
+  return {cardsPerRaid:mean(valid.map(r=>r.opsRows.filter(x=>x.choice!=="ACTION_PASS").length)),maxCardsPerPlayerRound:Math.max(0,...multi),playerRoundsWithMultipleCards:multi.filter(n=>n>1).length,
+    cardsByDisc:count(cards.map(x=>x.disc)),scentObservations:valid.reduce((n,r)=>n+r.scentObservations,0),forcedPasses:valid.reduce((n,r)=>n+r.opsRows.filter(x=>x.passReason==="ALREADY_PLAYED_THIS_ROUND").length,0),
+    shiftByDisc,raidsWithShift:shiftCounts.filter(n=>n>0).length,maxShiftsInRaid:Math.max(0,...shiftCounts),multipleShiftRounds,runs:results.length,finished:valid.length,stalls:results.length-valid.length,errors:results.filter(x=>x.error).slice(0,3).map(x=>({seed:x.seed,error:x.error.split("\n")[0]})),
     stallReasons:count(results.filter(x=>x.error).map(x=>x.error.split("\n")[0].replace(/^Error: /,"").replace(/seat\d+ /,"").replace(/r\d+ /,""))),
     meanRounds:mean(valid.map(r=>r.rounds)),meanScore:mean(score),meanWinnerScore:mean(valid.map(r=>Math.max(...r.players.map(p=>p.score)))),maxScore:score.length?Math.max(...score):null,
     caught:players.filter(p=>p.caught).length,dashed:players.filter(p=>p.dashed).length,players:players.length,
