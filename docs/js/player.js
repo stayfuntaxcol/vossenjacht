@@ -3908,6 +3908,10 @@ try {
     }
 
     const newPlayer = { id: snap.id, ...snap.data() };
+    // Team intel is viewer-specific: refresh the event panel when the viewer
+    // first loads, changes Den or acquires new personal SCOUT knowledge.
+    const intelViewerChanged = !prevPlayer || getPlayerDenKey(prevPlayer) !== getPlayerDenKey(newPlayer) ||
+      JSON.stringify(prevPlayer.scoutPeek || null) !== JSON.stringify(newPlayer.scoutPeek || null);
 
     try { if (typeof updateLootButtonState === "function") updateLootButtonState(prevPlayer, newPlayer); } catch {}
 
@@ -3920,6 +3924,7 @@ try {
     if (typeof updateHintButtonFromState === "function") updateHintButtonFromState();
 
     renderPlayer();
+    if (currentGame && intelViewerChanged) renderGame();
   });
 
   // MOVE
