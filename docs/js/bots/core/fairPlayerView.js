@@ -46,6 +46,12 @@ export function resolveLeadFoxId(game,players) {
   if(explicit)return ordered.some(p=>idOf(p)===explicit)?explicit:null;
   return idOf(ordered[int(game?.leadIndex)%ordered.length])||null;
 }
+// A Lead BOT may use the same timing advantage as a human. Let other bots
+// commit first; never wait indefinitely for a human or add extra DB calls.
+export function orderLeadLast(game,eligible,roster) {
+  const lead=resolveLeadFoxId(game,roster);
+  return [...eligible.filter(p=>idOf(p)!==lead),...eligible.filter(p=>idOf(p)===lead)];
+}
 function authorizedLeadDecisions(game,myId,leadFoxId,players,round,phase) {
   if(!myId||myId!==leadFoxId||!["DECISION","REVEAL"].includes(phase))return [];
   // Only actual submitted decisions for this round. No prediction, hand, loot,
