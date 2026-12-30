@@ -73,6 +73,18 @@ test("real player Hint DOM, hidden-event/decision invariance, valid Den intel an
       assert.deepEqual(failures,[]);await page.close();
     }
     assert.notDeepEqual(leadTexts[0],leadTexts[1],"Legal Lead Fox decision privilege must affect HINT");
+    // Real player sees only selected committed choice before clicking DECISION.
+    const {page:scentPage,failures:scentFailures}=await withPage(browser,"scent-wait");
+    const scentStatus=scentPage.locator("#fairScentCheckStatus");
+    await scentStatus.waitFor({state:"visible"});
+    assert.match(await scentStatus.textContent(),/nog geen keuze/);
+    await scentPage.evaluate(()=>window.__commitScentChoice());
+    await scentPage.waitForFunction(()=>document.getElementById("fairScentCheckStatus")?.textContent?.includes("DASH"));
+    assert.equal(await scentPage.locator("#btnLurk").isEnabled(),true);
+    await scentPage.locator("#btnHint").click();
+    await scentPage.locator("#advisorHintGrid").waitFor({state:"visible"});
+    assert.deepEqual(scentFailures,[]);
+    await scentPage.close();
     for(const variant of ["pending","revealed"]){
       const {page,failures}=await withPage(browser,variant);
       const current=await page.locator("#eventCurrent").textContent();
