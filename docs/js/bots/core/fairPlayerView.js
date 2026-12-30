@@ -3,6 +3,7 @@
 // This is an algorithmic boundary, not a server-side anti-cheat mechanism.
 import { getCurrentScoutRecords, trackVersionOf } from "./scoutKnowledge.js";
 import { normalizeLearningModel } from "./learningModel.js";
+import { resolveOutcomeVariant } from "./outcomePolicy.js";
 
 const COLORS = Object.freeze(["RED", "YELLOW", "GREEN", "BLUE"]);
 const DISC = Object.freeze({RED:"D", YELLOW:"I", GREEN:"S", BLUE:"C"});
@@ -186,6 +187,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
 
   return freezeDeep({
     modelVersion:"fair-view-v1", phase, round, status, trackVersion:version, trackLength:count,
+    ...(resolveOutcomeVariant(game,myId,array(players).length)?{outcomeVariant:resolveOutcomeVariant(game,myId,array(players).length)}:{}),
     ...(learned?{learningModel:learned,learningSource:game.advisorLearningSource==="central"?"central":"local",learningRevision:game.advisorLearningSource==="central"&&finiteInt(game.advisorLearningRevision)?game.advisorLearningRevision:0}:{}),
     eventCursor:cursor, eventSlots:known, nextEvent:possibleEvents(slots,cursor),
     // Any unscouted future position is estimated by the same unordered legal bag.
