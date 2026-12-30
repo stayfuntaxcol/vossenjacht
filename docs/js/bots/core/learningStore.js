@@ -1,16 +1,21 @@
 // Host-browser persistence. The only cross-RAID data shared to a lobby
 // is the anonymous aggregate model; processed game IDs stay on this device.
 import {emptyLearningModel,normalizeLearningModel,updateLearningModel} from "./learningModel.js";
+import {CENTRAL_LEARNING_PROFILE} from "./centralLearningProfile.js";
 const KEY="vossenjacht.advisor.learning.v1";
 const browserStorage=()=>{try{return globalThis.localStorage;}catch{return null;}};
-let fallback={model:emptyLearningModel(),processed:[]};
+const emptyState=()=>({model:emptyLearningModel(),processed:[]});
+let noStorageFallback=emptyState();
+const storageFallbacks=new WeakMap();
+const fallbackFor=storage=>storage&&typeof storage==="object"?storageFallbacks.get(storage)||emptyState():noStorageFallback;
+const setFallback=(storage,state)=>{if(storage&&typeof storage==="object")storageFallbacks.set(storage,state);else noStorageFallback=state;};
 export function loadLearningState(storage=browserStorage()) {
   try {
     const raw=JSON.parse(storage?.getItem(KEY)||"null");
     const model=normalizeLearningModel(raw?.model);
     if(model&&Array.isArray(raw.processed))return {model,processed:[...new Set(raw.processed.filter(x=>typeof x==="string"&&x.length<=128))]};
   }catch{}
-  return fallback;
+  return fallbackFor(storage);
 }
 export function rememberCompletedRaid(raid,storage=browserStorage()) {
   const prior=loadLearningState(storage);
@@ -20,10 +25,18 @@ export function rememberCompletedRaid(raid,storage=browserStorage()) {
   if(model.raids===prior.model.raids)return prior;
   // At most one learning update per game ID. No raw action/player data persisted.
   const next={model,processed:[...prior.processed,id]};
-  fallback=next;
+  setFallback(storage,next);
   try {storage?.setItem(KEY,JSON.stringify(next));}catch{}
   return next;
 }
-export function learningLobbyFields(enabled,storage=browserStorage()) {
-  return enabled?{advisorMode:"fair",advisorLearningEnabled:true,advisorLearningModel:loadLearningState(storage).model}:{};
+export function learningLobbyFields(enabled,storage=browserStorage(),source="local") {
+  if(!enabled)return {};
+  // Keep the locally learned model and centrally validated model separate;
+  // never add their overlapping observations. One frozen snapshot per RAID.
+  if(source==="central"){
+    const model=normalizeLearningModel(CENTRAL_LEARNING_PROFILE.model)||emptyLearningModel();
+    const revision=Number.isSafeInteger(CENTRAL_LEARNING_PROFILE.revision)&&CENTRAL_LEARNING_PROFILE.revision>=0?CENTRAL_LEARNING_PROFILE.revision:0;
+    return {advisorMode:"fair",advisorLearningEnabled:true,advisorLearningSource:"central",advisorLearningRevision:revision,advisorLearningModel:model};
+  }
+  return {advisorMode:"fair",advisorLearningEnabled:true,advisorLearningSource:"local",advisorLearningModel:loadLearningState(storage).model};
 }
