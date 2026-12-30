@@ -96,3 +96,16 @@ test("actual runner Lead BOT can use a committed DASH; non-lead cannot",async()=
     else assert.notEqual(x.fairAudit.estimatedDashers,1);
   }
 });
+
+test("actual fair SHIFT is free even with no loot or with valuable loot",async()=>{
+  for(const loot of [[],[{t:"Prize Hen",v:3}]]){
+    setup("MOVE",{flagsRound:{scatter:true}}, {loot});
+    const before=read(base);
+    await run("MOVE");
+    assert.equal(logs()[0].choice,"MOVE_SHIFT");
+    assert.deepEqual(read(pp("a")).loot,loot);
+    assert.deepEqual(read(base).lootDeck,before.lootDeck);
+    assert.equal(read(base).eventTrackVersion,before.eventTrackVersion+1);
+    assert.notDeepEqual(read(base).eventTrack,before.eventTrack);
+  }
+});
