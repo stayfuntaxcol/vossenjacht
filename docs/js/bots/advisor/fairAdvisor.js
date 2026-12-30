@@ -1,0 +1,46 @@
+// Human hint adapter for the same fair decision core that bots will consume.
+import { buildFairPlayerView } from "../core/fairPlayerView.js";
+import { evaluateFairOptions, explainOption, FAIR_STRATEGY_VERSION } from "../core/fairStrategy.js";
+import { getEventById } from "../../cards.js";
+
+function label(v,o) {
+  if(!o)return "WACHT";
+  if(o.kind==="ACTIONS"&&o.choice==="PLAY") {
+    const target=v.playersPublic.find(p=>p.id===o.params?.targetId)?.name;
+    const event=o.params?.eventId?getEventById(o.params.eventId)?.title:null;
+    return "Speel: "+o.cardName+(target?" → "+target:o.params?.color?" → "+o.params.color:event?" → "+event:"");
+  }
+  if(o.choice==="SCOUT")return "SCOUT "+o.params.position;
+  if(o.choice==="SHIFT")return "SHIFT "+o.params.positions.join(" ↔ ");
+  return o.choice;
+}
+function riskLabel(o) {return o?.risk==null?"ONBEKEND":o.risk>=.55?"HOOG":o.risk>=.2?"MIDDEL":"LAAG";}
+function section(v,ranked) {
+  const best=ranked.options[0],alt=ranked.options[1];
+  return {pick:label(v,best),riskLabel:riskLabel(best),bullets:[
+    explainOption(v,best),
+    ...(alt?["Alternatief: "+label(v,alt)+". "+alt.reason]:[]),
+  ]};
+}
+export function getFairAdvisorHint(input) {
+  const v=buildFairPlayerView(input);
+  const a=evaluateFairOptions(v,{style:"defensive"}), b=evaluateFairOptions(v,{style:"aggressive"});
+  const def=section(v,a),agg=section(v,b);
+  const known=v.nextEvent.kind==="known";
+  const name=known?getEventById(v.nextEvent.events[0].eventId)?.title:null;
+  const commonBullets=[
+    "Ronde "+v.round+" • "+v.phase+" • Den "+(v.me.denColor||"onbekend"),
+    known?"Volgende kaart: "+(name||"legaal verkend")+" (geldig bekende positie).":
+      "Volgende kaart: onbekend. Advies op basis van "+(v.nextEvent.events.length?"een schatting uit de openbare kaartverdeling.":"onvolledige kennis; wees voorzichtig."),
+    "Eigen buit: "+v.me.lootPoints+" punten; HIDE "+(v.me.burrowRemaining?"beschikbaar":"verbruikt")+".",
+    "Kansberekeningen zijn eerste modelinschattingen, geen garanties.",
+  ];
+  return {
+    version:FAIR_STRATEGY_VERSION,phase:v.phase,
+    title:v.phase+" • eerlijke Advisor",risk:def.riskLabel,
+    commonBullets,def,agg,
+    bullets:[...commonBullets,"DEFENSIEF: "+def.pick,...def.bullets,"AANVALLEND: "+agg.pick,...agg.bullets],
+    alternatives:[],
+    debug:{modelVersion:v.modelVersion,informationKind:v.nextEvent.kind,estimatedOtherDashers:a.estimatedDashers},
+  };
+}
