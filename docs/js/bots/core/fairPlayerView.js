@@ -37,6 +37,28 @@ function freezeDeep(value) {
   return value;
 }
 
+// Canonical active-roster identity. Legacy games with no explicit ID may use
+// their active-roster index; a recorded but now inactive lead gets no privilege.
+export function resolveLeadFoxId(game,players) {
+  const ordered=array(players).filter(p=>idOf(p)&&active(p)).sort((a,b)=>int(a.joinOrder,Number.MAX_SAFE_INTEGER)-int(b.joinOrder,Number.MAX_SAFE_INTEGER)||idOf(a).localeCompare(idOf(b)));
+  if(!ordered.length)return null;
+  const explicit=str(game?.leadFoxId);
+  if(explicit)return ordered.some(p=>idOf(p)===explicit)?explicit:null;
+  return idOf(ordered[int(game?.leadIndex)%ordered.length])||null;
+}
+// A Lead BOT may use the same timing advantage as a human. Let other bots
+// commit first; never wait indefinitely for a human or add extra DB calls.
+export function orderLeadLast(game,eligible,roster) {
+  const lead=resolveLeadFoxId(game,roster);
+  return [...eligible.filter(p=>idOf(p)!==lead),...eligible.filter(p=>idOf(p)===lead)];
+}
+function authorizedLeadDecisions(game,myId,leadFoxId,players,round,phase) {
+  if(!myId||myId!==leadFoxId||!["DECISION","REVEAL"].includes(phase))return [];
+  // Only actual submitted decisions for this round. No prediction, hand, loot,
+  // upcoming event, or not-yet-submitted intent is available via this privilege.
+  return array(players).filter(p=>idOf(p)&&idOf(p)!==myId&&p.decisionRound===round&&decision(p.decision))
+    .map(p=>({targetId:idOf(p),decision:decision(p.decision),round,source:"leadFox",observedAtMs:int(p.decisionAtMs)}));
+}
 function publicPlayer(p) {
   const denColor = color(p);
   return { id:idOf(p), name:str(p?.name), denColor, discProfile:DISC[denColor] || null,
@@ -144,8 +166,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
   const flags = visibleFlags(game.flagsRound,myId);
   const publicPlayers = array(players).map(publicPlayer).filter(p=>p.id);
   const own = publicPlayer(me);
-  const ordered = publicPlayers.filter(p=>p.inYard).sort((a,b)=>a.joinOrder-b.joinOrder || a.id.localeCompare(b.id));
-  const leadFoxId = str(game.leadFoxId) || (ordered.length && ordered[int(game.leadIndex)%ordered.length]?.id) || null;
+  const leadFoxId = resolveLeadFoxId(game,players);
   const loot = ownLoot(me.loot);
   const hand = ownHand(me.hand);
   const moved = array(game.movedPlayerIds).includes(myId);
@@ -169,7 +190,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
       isLead:leadFoxId===myId},
     playersPublic: publicPlayers,
     pastDecisions:publicHistory(actions,round,phase,revealedCount),
-    observedDecisions:observedScentChecks(game,myId,observations,round,phase),
+    observedDecisions:[...observedScentChecks(game,myId,observations,round,phase),...authorizedLeadDecisions(game,myId,leadFoxId,players,round,phase)],
     availability:{
       move:participating && phase==="MOVE" && !moved,
       actions:participating && phase==="ACTIONS" && opsTurnId===myId,

@@ -65,6 +65,14 @@ test("real player Hint DOM, hidden-event/decision invariance, valid Den intel an
     }
     assert.deepEqual(texts[0],texts[1],"Player-rendered HINT changes when only secret information changes");
     assert.notDeepEqual(texts[0],texts[2],"Legal team SCOUT must change the HINT");
+    const leadTexts=[];
+    for(const variant of ["lead-a","lead-b"]){
+      const {page,failures}=await withPage(browser,variant);await page.locator("#btnHint").click();
+      await page.locator("#advisorHintGrid").waitFor({state:"visible"});
+      leadTexts.push(await page.locator("#advisorHintWhy").textContent());
+      assert.deepEqual(failures,[]);await page.close();
+    }
+    assert.notDeepEqual(leadTexts[0],leadTexts[1],"Legal Lead Fox decision privilege must affect HINT");
     for(const variant of ["pending","revealed"]){
       const {page,failures}=await withPage(browser,variant);
       const current=await page.locator("#eventCurrent").textContent();

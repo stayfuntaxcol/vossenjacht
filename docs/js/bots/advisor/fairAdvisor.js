@@ -44,6 +44,7 @@ export function getFairAdvisorHint(input) {
     known?"Volgende kaart: "+(name||"legaal verkend")+" (geldig bekende positie).":
       "Volgende kaart: onbekend. Advies op basis van "+(v.nextEvent.events.length?"een schatting uit de openbare kaartverdeling.":"onvolledige kennis; wees voorzichtig."),
     "Eigen buit: "+v.me.lootPoints+" punten; HIDE "+(v.me.burrowRemaining?"beschikbaar":"verbruikt")+".",
+    ...(v.me.isLead&&["DECISION","REVEAL"].includes(v.phase)?["Lead Fox: "+v.observedDecisions.filter(x=>x.source==="leadFox").length+" vastgelegde keuzes van andere vossen bekend."]:[]),
     "Kansberekeningen zijn eerste modelinschattingen, geen garanties.",
   ];
   return {

@@ -5,6 +5,7 @@
 // BOTS HINTS
 import { getAdvisorHint as getLegacyAdvisorHint } from "./bots/advisor/advisorBot.js";
 import { collectAdvisorDecisionRows, getFairAdvisorHint } from "./bots/advisor/fairAdvisor.js";
+import { resolveLeadFoxId } from "./bots/core/fairPlayerView.js";
 import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
 import { showHint } from "./ui/hintOverlay.js";
 
@@ -280,6 +281,8 @@ function formatChoiceForDisplay(phaseKey, rawChoice, payload) {
 
 function renderLeadCommandCenterUI(round, players, logs) {
   if (!leadCommandContent) return;
+  const roster=players?.length?players:lastPlayers;
+  if(!currentPlayer||resolveLeadFoxId(currentGame,roster)!==currentPlayer.id){closeLeadCommandCenter();return;}
 
   leadCommandContent.innerHTML = "";
 
@@ -354,6 +357,8 @@ function renderLeadCommandCenterUI(round, players, logs) {
 
   orderedPlayers.forEach((p) => {
     const group = perPlayer.get(p.id) || { moves: [], actions: [], decisions: [] };
+    // Same committed current-round decisions as the fair LeadFox advisor.
+    if(p.decisionRound===targetRound&&["LURK","BURROW","HIDE","DASH"].includes(p.decision)) group.decisions=[{choice:"DECISION_"+p.decision}];
 
     const block = document.createElement("div");
     block.className = "lead-player-block";
@@ -879,9 +884,8 @@ async function deriveLeadIdFromIndex(game) {
 
 async function resolveLeadPlayerId(game) {
   if (!game) return null;
-  if (game.leadPlayerId) return game.leadPlayerId;
-  if (game.leadId) return game.leadId;
-  return await deriveLeadIdFromIndex(game);
+  const roster=lastPlayers.length?lastPlayers:await fetchPlayersForGame();
+  return resolveLeadFoxId(game,roster);
 }
 
 // ===== HELPERS ROUND FLAGS / PLAYERS =====
@@ -2985,7 +2989,7 @@ async function selectDecision(kind) {
     return;
   }
 
-  const update = { decision: kind };
+  const update = { decision: kind, decisionRound:Number(game.round||0), decisionAtMs:Date.now() };
   
   await updateDoc(playerRef, update);
   await logMoveAction(game, player, `DECISION_${kind}`, "DECISION");
@@ -3623,7 +3627,7 @@ async function playAlphaCall(game, player) {
     return false;
   }
 
-  await updateDoc(gameRef, { leadIndex: idx });
+  await updateDoc(gameRef, { leadIndex: idx, leadFoxId:baseList[idx].id });
   resetLeadCache();
   await applyOpsActionAndAdvanceTurn({ db, gameRef, actorId: playerId, isPass: false });
 
@@ -3878,7 +3882,7 @@ initAuth(async () => {
 
     const newGame = { id: snap.id, ...snap.data() };
 
-    if (prevGame && prevGame.leadIndex !== newGame.leadIndex) resetLeadCache();
+    if (prevGame && (prevGame.leadIndex !== newGame.leadIndex||prevGame.leadFoxId!==newGame.leadFoxId)) resetLeadCache();
 
     applyHostHooks(prevGame, newGame, prevPlayer, currentPlayer, null);
 

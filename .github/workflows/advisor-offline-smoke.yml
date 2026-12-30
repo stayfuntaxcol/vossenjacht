@@ -4,6 +4,7 @@ on:
     branches:
       - advisor/player-smoke
       - advisor/rule-clarifications
+      - advisor/lead-privilege
 permissions:
   contents: read
 jobs:
@@ -29,5 +30,5 @@ jobs:
         run: node --test tests/offline/player-smoke.test.mjs
 
       - name: Offline SHIFT comparison (matched seeds)
-        if: github.ref_name == 'advisor/rule-clarifications'
+        if: github.ref_name == 'advisor/rule-clarifications' || github.ref_name == 'advisor/lead-privilege'
         run: node tests/offline/shift-experiment.mjs 100

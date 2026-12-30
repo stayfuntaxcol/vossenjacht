@@ -2,6 +2,7 @@ import {getFirestore,resetMemory,seed,read,readCollection} from "../support/memo
 import {executeBotJob} from "../../docs/js/bots/botRunner.js";
 import {resolveAfterReveal} from "../../docs/js/engine.js";
 import {rememberPublicBotHistory} from "../../docs/js/bots/core/fairBotPolicy.js";
+import {orderLeadLast} from "../../docs/js/bots/core/fairPlayerView.js";
 
 const db=getFirestore(),gameId="synthetic",base="games/"+gameId,playerPath=id=>base+"/players/"+id;
 const active=p=>p.inYard!==false&&!p.dashed&&!p.caught;
@@ -40,7 +41,7 @@ async function runRaid(seedValue,n,fair){
       let g=read(base);if(g.status==="finished")break;
       const yard=ordered().filter(active);if(!yard.length)throw Error("No yard players before round "+round);
       const leadIndex=round===1?g.leadIndex%yard.length:(g.leadIndex%yard.length+1)%yard.length;
-      seed(base,{...g,status:"round",round,phase:"MOVE",currentEventId:null,pendingReveal:null,movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0,opsHoldUntilMs:0,discardThisRoundActionIds:[],flagsRound:flags(),leadIndex});
+      seed(base,{...g,status:"round",round,phase:"MOVE",currentEventId:null,pendingReveal:null,movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0,opsHoldUntilMs:0,discardThisRoundActionIds:[],flagsRound:flags(),leadIndex,leadFoxId:yard[leadIndex]?.id||null});
       for(const p of yard){await job("MOVE",p.id);if(!read(base).movedPlayerIds.includes(p.id))throw Error("MOVE stalled "+p.id+" r"+round+" deck "+read(base).lootDeck.length+"/"+read(base).actionDeck.length);}
       const order=[...yard.slice(leadIndex),...yard.slice(0,leadIndex)].map(p=>p.id);
       g=read(base);
@@ -54,7 +55,8 @@ async function runRaid(seedValue,n,fair){
         if(j===99)throw Error("ACTIONS exceeded guard");
       }
       g=read(base);seed(base,{...g,phase:"DECISION"});
-      for(const p of ordered().filter(active)){await job("DECISION",p.id);if(!read(playerPath(p.id)).decision)throw Error("DECISION stalled "+p.id+" r"+round);}
+      const decisionPlayers=ordered().filter(active);
+      for(const p of (fair?orderLeadLast(read(base),decisionPlayers,ordered()):decisionPlayers)){await job("DECISION",p.id);if(!read(playerPath(p.id)).decision)throw Error("DECISION stalled "+p.id+" r"+round);}
       g=read(base);const pos=g.eventIndex,eventId=g.eventTrack[pos],revealed=[...g.eventRevealed];
       if(!eventId)throw Error("No next event to reveal");
       revealed[pos]=true;
