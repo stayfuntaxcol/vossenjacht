@@ -79,6 +79,7 @@ function summarize(results) {
   const mean=a=>a.length?a.reduce((s,n)=>s+n,0)/a.length:null;
   const count=(arr)=>arr.reduce((m,x)=>(m[x]=(m[x]||0)+1,m),{});
   return {runs:results.length,finished:valid.length,stalls:results.length-valid.length,errors:results.filter(x=>x.error).slice(0,3).map(x=>({seed:x.seed,error:x.error.split("\n")[0]})),
+    stallReasons:count(results.filter(x=>x.error).map(x=>x.error.split("\n")[0].replace(/^Error: /,"").replace(/seat\d+ /,"").replace(/r\d+ /,""))),
     meanRounds:mean(valid.map(r=>r.rounds)),meanScore:mean(score),meanWinnerScore:mean(valid.map(r=>Math.max(...r.players.map(p=>p.score)))),maxScore:score.length?Math.max(...score):null,
     caught:players.filter(p=>p.caught).length,dashed:players.filter(p=>p.dashed).length,players:players.length,
     moves:count(valid.flatMap(r=>r.moves)),decisions:count(valid.flatMap(r=>r.decisions)),ops:count(valid.flatMap(r=>r.ops)),fairAudits:valid.reduce((s,r)=>s+r.fairAudits,0)};
