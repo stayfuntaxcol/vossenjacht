@@ -42,4 +42,4 @@ jobs:
 
       - name: Strategic ACTIONS calibration and fallback test
         if: github.ref_name == 'advisor/strategic-actions'
-        run: node tests/offline/actions-experiment.mjs 100
+        run: BENCH_SEED_START=501 node tests/offline/actions-experiment.mjs 100 validate
