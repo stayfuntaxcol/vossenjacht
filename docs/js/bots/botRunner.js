@@ -3458,6 +3458,15 @@ try {
   }
 }
 
+// Single dispatch entry point shared by live scheduling and offline verification.
+export async function executeBotJob({kind,db,gameId,botId,latestPlayers=[],hostOptIn=false,publicHistory=[]}) {
+  const input={db,gameId,botId,latestPlayers,hostOptIn,publicHistory};
+  if(kind==="MOVE")return botDoMove(input);
+  if(kind==="ACTIONS")return botDoOpsTurn(input);
+  if(kind==="DECISION")return botDoDecision(input);
+  throw new Error("Unknown bot job: "+String(kind));
+}
+
 /** ===== exported: start runner (1 action per tick + backoff, no interval storm) ===== */
 export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUid = null, hostOptIn=false }) {
   if (!db || !gameId) return () => {};
@@ -3571,13 +3580,7 @@ export function startBotRunner({ db, gameId, addLog, isBoardOnly = false, hostUi
       backoffMs = 0;
 
       // Execute EXACTLY ONE action per loop (huge quota win)
-      if (job.kind === "MOVE") {
-        await botDoMove({ db, gameId, botId: job.botId, latestPlayers, hostOptIn, publicHistory });
-      } else if (job.kind === "ACTIONS") {
-        await botDoOpsTurn({ db, gameId, botId: job.botId, latestPlayers, hostOptIn, publicHistory });
-      } else if (job.kind === "DECISION") {
-        await botDoDecision({ db, gameId, botId: job.botId, latestPlayers, hostOptIn, publicHistory });
-      }
+      await executeBotJob({kind:job.kind,db,gameId,botId:job.botId,latestPlayers,hostOptIn,publicHistory});
     } catch (e) {
       console.warn("[BOTS] loop error", e);
       backoffMs = Math.min(MAX_BACKOFF_MS, backoffMs ? backoffMs * 2 : 1000);
