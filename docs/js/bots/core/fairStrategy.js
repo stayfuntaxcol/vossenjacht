@@ -37,7 +37,7 @@ function probability(v,eventId) {return events(v).find(e=>e.eventId===eventId)?.
 // Smoothed priors from public past behavior, not currently queued decisions.
 // An explicit authorized Scent Check observation is allowed at its recorded time.
 export function predictOtherDash(v,p) {
-  const obs=v.observedDecisions.filter(x=>x.targetId===p.id).sort((a,b)=>b.observedAtMs-a.observedAtMs)[0];
+  const obs=v.observedDecisions.filter(x=>x.targetId===p.id).sort((a,b)=>(b.source==="leadFox")-(a.source==="leadFox")||b.observedAtMs-a.observedAtMs)[0];
   if(obs) return obs.decision==="DASH"?1:0;
   const history=v.pastDecisions.filter(x=>x.playerId===p.id);
   const prior={D:.29,I:.24,S:.14,C:.19}[p.discProfile]??.22;
