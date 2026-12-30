@@ -3,7 +3,8 @@
 // ===== IMPORTS (eerst alles) =====
 
 // BOTS HINTS
-import { getAdvisorHint } from "./bots/advisor/advisorBot.js";
+import { getAdvisorHint as getLegacyAdvisorHint } from "./bots/advisor/advisorBot.js";
+import { getFairAdvisorHint } from "./bots/advisor/fairAdvisor.js";
 import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
 import { showHint } from "./ui/hintOverlay.js";
 
@@ -42,6 +43,25 @@ const db = getFirestore();
 const params = new URLSearchParams(window.location.search);
 const gameId = params.get("game");
 const playerId = params.get("player");
+// Opt-in on this development branch. Existing live/legacy mode remains available.
+// The fair adapter never receives extra private observations from lastPlayers.
+const fairHintRequested = params.get("advisor") === "fair";
+const fairScentObservations = [];
+function rememberFairScentObservation(game,targetId,observed) {
+  if (!["LURK","BURROW","DASH","HIDE"].includes(String(observed || "").toUpperCase())) return;
+  const round = Number(game?.round || 0);
+  for (let i=fairScentObservations.length-1;i>=0;i--) {
+    if (fairScentObservations[i].round !== round || fairScentObservations[i].targetId === targetId) fairScentObservations.splice(i,1);
+  }
+  fairScentObservations.push({source:"scentCheck",viewerId:playerId,targetId,decision:observed,round,observedAtMs:Date.now()});
+}
+function isFairHint(game) { return fairHintRequested || game?.advisorMode === "fair"; }
+function getAdvisorHint(input) {
+  return isFairHint(input.game)
+    ? getFairAdvisorHint({...input,observations:fairScentObservations})
+    : getLegacyAdvisorHint(input);
+}
+
 
 // ===== BOT STATE CACHES =====
 let lastGame = null;
@@ -1047,6 +1067,7 @@ async function maybeShowScentCheckInfo(game) {
       const name = p.name || "Vos";
       const dec = p.decision || "(nog geen keuze)";
       alert(`[Scent Check] ${name} heeft op dit moment DECISION: ${dec}.`);
+      rememberFairScentObservation(game,ch.targetId,p.decision);
     } catch (err) {
       console.error("ScentCheck peek error", err);
     }
@@ -3523,6 +3544,7 @@ async function playScentCheck(game, player) {
       const t = snap.data();
       const dec = t.decision || "(nog geen keuze)";
       alert(`[Scent Check] ${t.name || "Vos"} heeft op dit moment DECISION: ${dec}.`);
+      rememberFairScentObservation(game,target.id,t.decision);
     }
   } catch (err) {
     console.error("ScentCheck immediate peek error", err);
@@ -3951,7 +3973,7 @@ console.log("[advisor] hint object:", hint);
 
       // NEW overlay (Lead Fox style) als default
       if (typeof window.openAdvisorHintOverlay === "function") {
-        window.openAdvisorHintOverlay(hint, { game: lastGame, me: lastMe });
+        window.openAdvisorHintOverlay(hint, isFairHint(lastGame) ? { me: lastMe } : { game: lastGame, me: lastMe });
         return;
       }
 
