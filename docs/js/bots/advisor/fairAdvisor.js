@@ -22,6 +22,17 @@ function section(v,ranked) {
     ...(alt?["Alternatief: "+label(v,alt)+". "+alt.reason]:[]),
   ]};
 }
+// The player cache historically retained only ACTIONS. Keep a separate,
+ // allow-listed decision-history stream for the fair view. Timing visibility
+ // is enforced by buildFairPlayerView, not by reading raw private choices.
+export function collectAdvisorDecisionRows(rows) {
+  return (Array.isArray(rows)?rows:[]).flatMap(e=>{
+    const playerId=e?.playerId||e?.actorId;
+    const round=Number(e?.round);
+    if(e?.phase!=="DECISION"||typeof e.choice!=="string"||!e.choice.startsWith("DECISION_")||typeof playerId!=="string"||!Number.isSafeInteger(round)||round<1)return [];
+    return [{round,phase:"DECISION",playerId,choice:e.choice}];
+  });
+}
 export function getFairAdvisorHint(input) {
   const v=buildFairPlayerView(input);
   const a=evaluateFairOptions(v,{style:"defensive"}), b=evaluateFairOptions(v,{style:"aggressive"});
