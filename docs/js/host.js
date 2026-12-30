@@ -6,6 +6,7 @@
 import { initAuth } from "./firebase.js";
 import { getEventById, CARD_BACK, getActionDefByName } from "./cards.js";
 import { resolveAfterReveal } from "./engine.js";
+import { resolveLeadFoxId } from "./bots/core/fairPlayerView.js";
 import { renderPlayerSlotCard } from "./cardRenderer.js";
 import { addBotToCurrentGame, startBotRunner } from "./bots/botRunner.js";
 import { addLog } from "./log.js";
@@ -1860,6 +1861,7 @@ async function initRaidIfNeeded(gameRefParam) {
       scatterArmed: false,
       opsCount: {},
       leadIndex,
+      leadFoxId:sorted[leadIndex]?.id||null,
       movedPlayerIds: [],
       opsTurnOrder: [],
       opsTurnIndex: 0,
@@ -1916,20 +1918,8 @@ function renderPlayerZones() {
   const activeOrdered = ordered.filter(isInYardLocal);
   const baseList = activeOrdered.length ? activeOrdered : [];
 
-  let leadIdx = latestGame && typeof latestGame.leadIndex === "number" ? latestGame.leadIndex : 0;
-  if (leadIdx < 0) leadIdx = 0;
-  if (baseList.length) leadIdx = leadIdx % baseList.length;
-
-  currentLeadFoxId = null;
-  currentLeadFoxName = "";
-
-  if (baseList.length) {
-    const lf = baseList[leadIdx];
-    if (lf) {
-      currentLeadFoxId = lf.id;
-      currentLeadFoxName = lf.name || "";
-    }
-  }
+  currentLeadFoxId = resolveLeadFoxId(latestGame,baseList);
+  currentLeadFoxName = baseList.find(p=>p.id===currentLeadFoxId)?.name||"";
 
   if (latestGame) renderStatusCards(latestGame);
 
@@ -2120,8 +2110,8 @@ async function handleNextPhase({ silent = false, force = false } = {}) {
 
     const baseOrder = ordered.map((p) => p.id);
 
-    let leadIndex = typeof game.leadIndex === "number" ? game.leadIndex : 0;
-    if (leadIndex < 0 || leadIndex >= baseOrder.length) leadIndex = 0;
+    let leadIndex = baseOrder.indexOf(resolveLeadFoxId(game,ordered));
+    if (leadIndex < 0) leadIndex = 0;
 
     const opsTurnOrder = [];
     for (let i = 0; i < baseOrder.length; i++) {
@@ -2372,6 +2362,7 @@ initAuth(async (authUser) => {
           holdStill: {},
         },
         leadIndex,
+        leadFoxId:baseList[leadIndex]?.id||null,
         pendingReveal: null, // ✅ nieuw: reset
       });
 
