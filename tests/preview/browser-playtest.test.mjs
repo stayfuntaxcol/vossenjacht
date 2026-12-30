@@ -31,7 +31,7 @@ test("real host and actual player complete one shared-state round with three fai
     await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("ACTIONS"),{},{timeout:30000});
     await p.locator("#btnHint").click();
     await p.locator("#advisorHintGrid").waitFor({state:"visible"});
-    assert.match(await p.locator("#advisorHintSub").textContent(),/fair-heuristic-v4/);
+    assert.match(await p.locator("#advisorHintSub").textContent(),/fair-heuristic-v5/);
     await p.getByRole("button",{name:"Sluit",exact:true}).click();
     for(let i=0;i<60;i++){
       const phase=await page.locator("#status").textContent();
