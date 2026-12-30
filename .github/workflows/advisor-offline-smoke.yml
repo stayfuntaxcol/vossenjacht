@@ -6,6 +6,7 @@ on:
       - advisor/rule-clarifications
       - advisor/lead-privilege
       - advisor/disc-free-shift
+      - advisor/fair-sack-lottery
 permissions:
   contents: read
 jobs:
@@ -35,5 +36,5 @@ jobs:
         run: node tests/offline/shift-experiment.mjs 100
 
       - name: DISC SHIFT calibration (matched seeds)
-        if: github.ref_name == 'advisor/disc-free-shift'
+        if: github.ref_name == 'advisor/disc-free-shift' || github.ref_name == 'advisor/fair-sack-lottery'
         run: BENCH_SEED_START=401 node tests/offline/disc-shift-benchmark.mjs 100 .75
