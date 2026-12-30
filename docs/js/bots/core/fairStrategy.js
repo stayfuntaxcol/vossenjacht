@@ -103,7 +103,27 @@ function immediateOutcome(v,choice,config,dist=events(v)) {
 }
 function decisionCandidates(v,config,dist=events(v)) {
   const actions=["LURK","DASH",...(v.me.burrowRemaining>0?["BURROW"]:[])];
-  return actions.map(choice=>({key:choice,choice,kind:"DECISION",...immediateOutcome(v,choice,config,dist)}));
+  const target=v.phase==="DECISION"&&v.flags.followTargetId?v.playersPublic.find(p=>p.id===v.flags.followTargetId&&p.inYard):null;
+  if(!target||!dist.length)return actions.map(choice=>({key:choice,choice,kind:"DECISION",...immediateOutcome(v,choice,config,dist)}));
+  const observed=v.observedDecisions.find(x=>x.targetId===target.id);
+  const pd=predictOtherDash(v,target);
+  const hideUsed=v.pastDecisions.some(x=>x.playerId===target.id&&x.decision==="BURROW");
+  const ph=hideUsed?0:(1-pd)*Math.min(.5,.8*(risk(v,"LURK",dist,target)??.3));
+  const forecast=observed?[{choice:observed.decision,probability:1}]:[{choice:"DASH",probability:pd},{choice:"BURROW",probability:ph},{choice:"LURK",probability:1-pd-ph}];
+  return actions.map(choice=>{
+    let score=0,catchRisk=0,bonus=0,share=0;
+    for(const ev of dist){
+      // Existing engine resolves the terminal third Crow before Follow the Tail.
+      const options=ev.eventId==="ROOSTER_CROW"&&v.roosterSeen>=2?[{choice,probability:1}]:forecast;
+      for(const f of options){
+        if(!f.probability)continue;
+        const out=immediateOutcome(v,f.choice,config,[{eventId:ev.eventId,probability:1}]),w=ev.probability*f.probability;
+        score+=w*out.score;catchRisk+=w*(out.risk??.3);bonus+=w*out.bonus;share+=w*out.share;
+      }
+    }
+    return {key:choice,choice,kind:"DECISION",score,risk:clamp(catchRisk),bonus,share,
+      reason:"Follow the Tail: je eigen keuze is een terugvaloptie; je volgt normaal "+(target.name||"de gekozen vos")+(observed?" (keuze legaal waargenomen).":" (keuze geschat, niet bekend).")+(target.denColor!==v.me.denColor?" Andere Den geeft extra onzekerheid.":" Dezelfde Den garandeert geen gelijk doel.")};
+  });
 }
 function informationValue(v,config) {
   const d=events(v);
@@ -167,12 +187,25 @@ function moveCandidates(v,config) {
   }
   return c;
 }
-function opsCandidates(v,config) {
+const OPS_RESTRAINT_SCALE=1.0; // calibration knob; not a card limit
+function futureCardValue(v,card){
+  const horizon=Math.min(1,roundLeft(v)/5)*(v.roosterSeen>=2?.35:1);
+  const protective=["Den Signal","Molting Mask","Mask Swap","Burrow Beacon"].includes(card);
+  const base=protective?.82:card==="Nose for Trouble"?.55:card==="Pack Tinker"?.48:card==="Scent Check"?.42:.25;
+  return horizon*base*(protective&&v.me.burrowRemaining===0?1.25:1);
+}
+function opsCandidates(v,config,allowPack=true) {
   if(!v.availability.actions)return [];
   const c=[{kind:"ACTIONS",key:"PASS",choice:"PASS",score:.30,risk:null,reason:"Bewaar een action card als spelen nu weinig voordeel heeft.",params:{}}];
   if(v.flags.opsLocked)return c;
   const rival=others(v);const nextRisk=risk(v,"LURK")??.30;
-  const add=(card,score,reason,params={})=>c.push({kind:"ACTIONS",key:card+JSON.stringify(params),choice:"PLAY",cardName:card,score,risk:null,reason,params});
+  const horizon=Math.min(1,roundLeft(v)/5)*(v.roosterSeen>=2?.35:1);
+  // Marginal tactical gain competes with saved cards and future alternatives.
+  // This remains soft: a second/third play can win whenever the benefit justifies it.
+  const add=(card,gain,reason,params={})=>{
+    const cost=OPS_RESTRAINT_SCALE*(.08+horizon*(.16/Math.max(1,v.me.hand.length)+.32*futureCardValue(v,card))+.14*v.me.actionsPlayedThisRound);
+    c.push({kind:"ACTIONS",key:card+JSON.stringify(params),choice:"PLAY",cardName:card,score:gain-cost,risk:null,reason,params:{...params,tacticalGain:gain,reserveCost:cost}});
+  };
   for(const cardName of new Set(v.me.hand)) {
     const def=getActionDefByName(cardName);
     if(!def||def.phase!=="ACTIONS")continue;
@@ -186,14 +219,14 @@ function opsCandidates(v,config) {
       }
       case "NOSE_FOR_TROUBLE":{
         const best=[...events(v)].sort((a,b)=>b.probability-a.probability||a.eventId.localeCompare(b.eventId))[0];
-        if(best&&v.lootDeckCount>0)add(name,best.probability*DRAW_EV,"Voorspel de meest waarschijnlijke kaart; een goede voorspelling geeft buit.",{eventId:best.eventId,known:nextKnown(v)});
+        if(best&&v.lootDeckCount>0&&best.eventId!==v.flags.myPredictionId){const prior=v.flags.myPredictionId?probability(v,v.flags.myPredictionId):0;add(name,(best.probability-prior)*DRAW_EV,"Voorspel of verbeter je eerdere voorspelling; een correcte voorspelling geeft eenmaal buit.",{eventId:best.eventId,known:nextKnown(v)});}
         break;
       }
       case "BURROW_BEACON":
-        if(!v.flags.lockEvents&&roundLeft(v)>0)add(name,nextKnown(v)&&nextRisk<.3?1.3:0.05,"Zet een gunstige bekende Event Track vast tegen latere wissels.");
+        if(rival.length&&!v.flags.lockEvents&&roundLeft(v)>0)add(name,nextKnown(v)&&nextRisk<.3?1.3:0.05,"Zet een gunstige bekende Event Track vast tegen latere wissels.");
         break;
       case "HOLD_STILL":
-        add(name,nextKnown(v)&&nextRisk<.2?1.1:0.1,"Stop tegenreacties wanneer jouw positie al gunstig is.");break;
+        if(rival.length)add(name,nextKnown(v)&&nextRisk<.2?1.1:0.1,"Stop tegenreacties wanneer jouw positie al gunstig is.");break;
       case "KICK_UP_DUST":
         if(!v.flags.lockEvents&&roundLeft(v)>0)add(name,nextKnown(v)&&nextRisk>.7?(v.me.lootPoints+1)*.28*config.risk:0.05,"Verander een ongunstige bekende toekomstige track; na schudden is kennis niet meer zeker.");break;
       case "MOLTING_MASK":
@@ -216,15 +249,42 @@ function opsCandidates(v,config) {
           add(name,p*(v.me.isLead?(v.me.lootPoints+2)*config.risk:2*config.attack),"Verplaats het Lead-risico; kies een concurrent die vermoedelijk blijft.",{targetId:target.id});
         }break;
       case "SCENT_CHECK":
-        if(rival.length){const target=[...rival].sort((a,b)=>Math.abs(predictOtherDash(v,a)-.5)-Math.abs(predictOtherDash(v,b)-.5)||a.id.localeCompare(b.id))[0];
-          add(name,.28+probability(v,"HIDDEN_NEST")*1.25,"Peil een tegenstander met onzekere keuzes, zonder zijn verborgen beslissing vooraf te gebruiken.",{targetId:target.id});
+        // Lead already has access to committed choices. Duplicate scent checks
+        // of a target add no information. A bot can wait for its target to commit.
+        if(!v.me.isLead){
+          const targets=rival.filter(p=>!v.flags.myScentTargets.includes(p.id));
+          for(const target of targets){const q=predictOtherDash(v,target),uncertainty=4*q*(1-q);
+            add(name,(.18+probability(v,"HIDDEN_NEST")*1.5)*uncertainty/(1+.5*v.flags.myScentTargets.length),
+              "Wacht op de definitieve keuze van deze vos; vooral waardevol als DASH-deling relevant is.",{targetId:target.id});
+          }
         }break;
-      case "FOLLOW_THE_TAIL":
-        // Forced choice is dangerous unless a valid read already exists; don't recommend blind.
-        break;
-      case "PACK_TINKER":
-        // Needs an actually available discard target; fair view doesn't expose the pile yet.
-        break;
+      case "FOLLOW_THE_TAIL": {
+        // A forced choice cannot beat a freely chosen best decision on the
+        // same legal information. Same Den reduces differential danger but
+        // does not guarantee shared objectives, protection, or HIDE budget.
+        // Rank the cost of surrendering choice explicitly; no blind following.
+        if(!v.flags.followTargetId)for(const target of rival){
+          const sameDen=target.denColor===v.me.denColor;
+          const relativeRisk=Math.max(0,(risk(v,"LURK")??.3)-(risk(v,"LURK",events(v),target)??.3));
+          add(name,-.12-(sameDen?0:.40)-relativeRisk*(v.me.lootPoints+1),
+            sameDen?"Zelfde Den, maar buit, HIDE en ontsnappingsdoel kunnen verschillen. Een vrije eigen beslissing heeft de voorkeur.":"Andere Den: volg niet blind; het doel kan veilig blijven terwijl jij wordt gepakt.",{targetId:target.id,sameDen});
+        }break;
+      }
+      case "PACK_TINKER": {
+        if(!allowPack)break;
+        const baseline=opsCandidates(v,config,false);
+        const bestFor=(nm,options)=>Math.max(0,...options.filter(x=>x.cardName===nm).map(x=>x.score-.30));
+        for(const give of new Set(v.me.hand.filter(n=>n!=="Pack Tinker"))){
+          const giveValue=bestFor(give,baseline)+futureCardValue(v,give);
+          for(const take of v.publicDiscard.filter(x=>x.name!==give&&x.name!=="Pack Tinker"&&getActionDefByName(x.name))){
+            const hand=[...v.me.hand];hand.splice(hand.indexOf("Pack Tinker"),1);hand[hand.indexOf(give)]=take.name;
+            const candidateView={...v,me:{...v.me,hand,actionsPlayedThisRound:v.me.actionsPlayedThisRound+1}};
+            const after=opsCandidates(candidateView,config,false);
+            const takeValue=bestFor(take.name,after)+futureCardValue(v,take.name);
+            add(name,takeValue-giveValue,"Ruil een minder bruikbare kaart voor aantoonbaar meer tactische of toekomstige waarde.",{giveName:give,takeUid:take.uid,takeName:take.name});
+          }
+        }break;
+      }
       case "SCATTER":case "NO_GO_ZONE":
         // MOVE already completed in this phase; not a worthwhile default use.
         break;
@@ -251,4 +311,4 @@ export function explainOption(v,x) {
   }
   return x.reason;
 }
-export const FAIR_STRATEGY_VERSION="fair-heuristic-v4";
+export const FAIR_STRATEGY_VERSION="fair-heuristic-v5";
