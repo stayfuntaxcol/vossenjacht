@@ -14,6 +14,7 @@ import {
 
 import { getEventById } from "./cards.js";
 import { resolveLeadFoxId } from "./bots/core/fairPlayerView.js";
+import { allocateLootSackBonus, sackLotterySeed } from "./sackBonus.js";
 import { addLog } from "./log.js";
 
 const db = getFirestore();
@@ -762,24 +763,9 @@ async function scoreRaidAndFinish(gameId, gameRef, game, players, lootDeck, sack
   const sackCards = Array.isArray(sack) ? sack : [];
   const totalSackPoints = sackCards.reduce((sum, c) => sum + (typeof c?.v === "number" ? c.v : 0), 0);
 
-  const eligibleDashers = [...players]
-    .filter((p) => p?.dashed === true && p?.inYard !== false)
-    .sort((a, b) => {
-      const ao = typeof a.joinOrder === "number" ? a.joinOrder : Number.MAX_SAFE_INTEGER;
-      const bo = typeof b.joinOrder === "number" ? b.joinOrder : Number.MAX_SAFE_INTEGER;
-      return ao - bo;
-    });
-
-  const sackBonusById = new Map();
-  if (eligibleDashers.length && totalSackPoints > 0) {
-    const base = Math.floor(totalSackPoints / eligibleDashers.length);
-    const remainder = totalSackPoints % eligibleDashers.length;
-
-    eligibleDashers.forEach((p, i) => {
-      const extra = i < remainder ? 1 : 0;
-      sackBonusById.set(p.id, base + extra);
-    });
-  }
+  const lottery=allocateLootSackBonus(totalSackPoints,players,sackLotterySeed(gameId,game.sackRemainderSeed));
+  const eligibleDashers=lottery.eligibleIds;
+  const sackBonusById=lottery.bonusById;
 
   let bestPoints = -Infinity;
   let winners = [];
@@ -792,6 +778,7 @@ async function scoreRaidAndFinish(gameId, gameRef, game, players, lootDeck, sack
     p.hens = hens;
     p.prize = prize;
     p.sackBonus = sackBonus;
+    p.lootShare = sackBonus; // same canonical share in scoreboard and leaderboard
     p.score = points + sackBonus;
 
     if (p.score > bestPoints) {
@@ -820,9 +807,9 @@ async function scoreRaidAndFinish(gameId, gameRef, game, players, lootDeck, sack
     if (!eligibleDashers.length) {
       sackInfo = ` Loot Sack: ${totalSackPoints} punten, maar niemand heeft veilig geDASH't.`;
     } else {
-      const base = Math.floor(totalSackPoints / eligibleDashers.length);
-      const remainder = totalSackPoints % eligibleDashers.length;
-      sackInfo = ` Loot Sack: ${totalSackPoints} punten → ${eligibleDashers.length} Dasher(s): +${base} p.p.${remainder ? ` (+1 voor ${remainder} vos(sen))` : ""}.`;
+      const {base,remainder,remainderWinnerIds}=lottery;
+      const names=remainderWinnerIds.map(id=>players.find(p=>p.id===id)?.name||"Vos");
+      sackInfo = ` Loot Sack: ${totalSackPoints} punten → ${eligibleDashers.length} Dasher(s): +${base} p.p.${remainder ? ` (+1 verloot aan ${names.join(", ")})` : ""}.`;
     }
   }
 
@@ -841,6 +828,7 @@ async function scoreRaidAndFinish(gameId, gameRef, game, players, lootDeck, sack
     actionDeck: Array.isArray(actionDeck) ? actionDeck : (game.actionDeck || []),
     actionDiscardPile: Array.isArray(actionDiscardPile) ? actionDiscardPile : (game.actionDiscardPile || []),
     raidEndedByRooster: !!game.raidEndedByRooster,
+    sackRemainderWinnerIds:lottery.remainderWinnerIds,
   });
 
   await saveLeaderboardForGame(gameId);
