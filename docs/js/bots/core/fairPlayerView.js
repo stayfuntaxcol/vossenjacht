@@ -2,6 +2,7 @@
 // No Firebase dependency. Never pass the original game/player/actions to fair scoring.
 // This is an algorithmic boundary, not a server-side anti-cheat mechanism.
 import { getCurrentScoutRecords, trackVersionOf } from "./scoutKnowledge.js";
+import { normalizeLearningModel } from "./learningModel.js";
 
 const COLORS = Object.freeze(["RED", "YELLOW", "GREEN", "BLUE"]);
 const DISC = Object.freeze({RED:"D", YELLOW:"I", GREEN:"S", BLUE:"C"});
@@ -166,7 +167,8 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
   const scoutSlots = new Map(getCurrentScoutRecords(game,me).filter(x=>validEvent(x.eventId)).map(s=>[s.index,s]));
   const slots = revealedSlots.map((r,i)=>r || scoutSlots.get(i) || null);
   const flags = visibleFlags(game.flagsRound,myId);
-  const publicPlayers = array(players).map(publicPlayer).filter(p=>p.id);
+  const learned = game.advisorLearningEnabled===true ? normalizeLearningModel(game.advisorLearningModel) : null;
+  const publicPlayers = array(players).map(p=>({...publicPlayer(p),...(learned?{isBot:p?.isBot===true}:{})})).filter(p=>p.id);
   const own = publicPlayer(me);
   const leadFoxId = resolveLeadFoxId(game,players);
   const loot = ownLoot(me.loot);
@@ -184,6 +186,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
 
   return freezeDeep({
     modelVersion:"fair-view-v1", phase, round, status, trackVersion:version, trackLength:count,
+    ...(learned?{learningModel:learned}:{}),
     eventCursor:cursor, eventSlots:known, nextEvent:possibleEvents(slots,cursor),
     // Any unscouted future position is estimated by the same unordered legal bag.
     unseenEventEstimate:possibleEvents(slots,slots.findIndex(s=>s===null)),
