@@ -10,6 +10,7 @@ import { resolveLeadFoxId } from "./bots/core/fairPlayerView.js";
 import { renderPlayerSlotCard } from "./cardRenderer.js";
 import { addBotToCurrentGame, startBotRunner } from "./bots/botRunner.js";
 import { addLog } from "./log.js";
+import { learningLobbyFields,loadLearningState,rememberCompletedRaid } from "./bots/core/learningStore.js";
 
 import {
   getFirestore,
@@ -1969,8 +1970,32 @@ function generateCode(length = 4) {
   return code;
 }
 
+// Exactly one post-RAID learning read, per completed opt-in RAID. No
+// per-action DB writes. Aggregate knowledge is frozen in the next lobby.
+const learningInFlight=new Map();
+async function learnCompletedGame(id,game) {
+  if(!id||game?.advisorLearningEnabled!==true||game.status!=="finished"||game.phase!=="END"
+     ||!hostUid||game.hostUid!==hostUid)return null;
+  if(loadLearningState().processed.includes(id))return loadLearningState();
+  if(learningInFlight.has(id))return learningInFlight.get(id);
+  const task=(async()=>{
+    try {
+      const [playerRows,decisions]=await Promise.all([
+        getDocs(collection(db,"games",id,"players")),
+        getDocs(query(collection(db,"games",id,"actions"),where("phase","==","DECISION"))),
+      ]);
+      return rememberCompletedRaid({gameId:id,game,players:playerRows.docs.map(d=>({...d.data(),id:d.id})),
+        actions:decisions.docs.map(d=>d.data())});
+    }catch(error){console.warn("Learning Engine: voltooide RAID nog niet verwerkt",error);return null;}
+  })();
+  learningInFlight.set(id,task);
+  try{return await task;}finally{learningInFlight.delete(id);}
+}
+
 async function startNewRaidFromBoard() {
   try {
+    const learningEnabled=params.get("advisor")==="learn"||latestGame?.advisorLearningEnabled===true;
+    if(learningEnabled&&latestGame?.status==="finished")await learnCompletedGame(gameId,latestGame);
     const code = generateCode();
 
     const gameRefLocal = await addDoc(collection(db, "games"), {
@@ -1982,7 +2007,8 @@ async function startNewRaidFromBoard() {
       round: 0,
       currentEventId: null,
       createdAt: serverTimestamp(),
-      hostUid: null,
+      hostUid: learningEnabled?hostUid:null,
+      ...learningLobbyFields(learningEnabled),
       raidStarted: false,
       raidEndedByRooster: false,
       roosterSeen: 0,
@@ -2462,6 +2488,7 @@ onSnapshot(gameRef, async (snap) => {
   maybeScheduleAutoAdvance(game, gate); // ⬅️ GEEN await
 
   if (isGameFinished(game)) {
+    void learnCompletedGame(snap.id,game);
     if (unsubActions) {
       unsubActions();
       unsubActions = null;
