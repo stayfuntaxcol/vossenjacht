@@ -1,11 +1,18 @@
 // Initial fair decision policy. Consumes ONLY the allow-listed FairPlayerView.
 // Scores are heuristic expected-value proxies, not calibrated win probabilities.
 import { getActionDefByName } from "../../cards.js";
+import { learnedDashProbability } from "./learningModel.js";
 const COLORS=["RED","YELLOW","GREEN","BLUE"];
 const DRAW_EV=58/36; // 20 eggs*1 + 10 hens*2 + 6 prize hens*3
 const STYLES={
   defensive:{risk:1.28,loot:0.94,info:1.22,attack:0.85},
   aggressive:{risk:0.82,loot:1.14,info:0.90,attack:1.2},
+};
+// Separate objectives in the experimental learning build. Do not invent a
+// second recommendation when one legal move clearly dominates both objectives.
+const LEARNING_STYLES={
+  defensive:{risk:1.75,loot:.90,info:1.40,attack:.70,future:.84,forage:.96},
+  aggressive:{risk:.94,loot:1.18,info:.94,attack:1.42,future:1.12,forage:1.08},
 };
 // DISC is a game-personality bias, not a hard restriction or a real-world diagnosis.
 const SHIFT_GAIN_SCALE=0.75; // offline calibration knob
@@ -55,7 +62,9 @@ export function predictOtherDash(v,p) {
   // is a behavioral cue (not a guarantee another player knows/uses it).
   const pressure=.07*v.roosterSeen + .18*(1-roundLeft(v)/Math.max(1,v.trackLength-1));
   const sharedBonus=nextKnown(v)&&events(v)[0]?.eventId==="HIDDEN_NEST"&&p.denColor===v.me.denColor?.toUpperCase()&&v.eventSlots[v.eventCursor]?.source?.toLowerCase().includes("scout") ? .16 : 0;
-  return clamp((dash+3*prior)/(total+3)+pressure+sharedBonus,.04,.90);
+  const baseline=clamp((dash+3*prior)/(total+3)+pressure+sharedBonus,.04,.90);
+  const profile=p.isBot===false?"H":p.discProfile||"B";
+  return learnedDashProbability(v.learningModel,{profile,crows:v.roosterSeen,round:v.round,baseline}).probability;
 }
 function dashDistribution(v) {
   let d=[1];
@@ -91,7 +100,7 @@ function immediateOutcome(v,choice,config,dist=events(v)) {
   const pPaint=dist.find(e=>e.eventId==="PAINT_BOMB_NEST")?.probability||0;
   const bonus=choice==="DASH"?(dist.find(e=>e.eventId==="HIDDEN_NEST")?.probability||0)*
     Math.min(hiddenNestExpected(v),v.lootDeckCount)*DRAW_EV:0;
-  const futureGain=choice==="DASH"?0:future*DRAW_EV*.82*config.loot;
+  const futureGain=choice==="DASH"?0:future*DRAW_EV*.82*config.loot*(config.future??1);
   const futureUncertainty=choice==="DASH"?0:Math.min(.30,.055*future+(v.roosterSeen===2?.07:0));
   const hideCost=choice==="BURROW"?.55+future*.32:0;
   const utility=(carry-lostLeadLoot+share*(1-pPaint)+bonus+futureGain)*Math.pow(1-clamp(r0),config.risk)*
@@ -141,7 +150,7 @@ function moveCandidates(v,config) {
     const hasProtection=v.me.hand.some(c=>["Den Signal","Burrow Beacon","Molting Mask","Mask Swap","Hold Still"].includes(c));
     const need=v.me.hand.length===0?1.4:v.me.hand.length<2?1.08:v.me.hand.length<=3&&!hasProtection&&roundLeft(v)>3?.98:v.me.hand.length<4?.62:.15;
     const time=roundLeft(v)>1?1:.5;
-    add("FORAGE",Math.min(2,v.actionDeckCount)*need*time,"Meer action cards geven tactische opties, maar kosten een MOVE.");
+    add("FORAGE",Math.min(2,v.actionDeckCount)*need*time*(config.forage??1),"Meer action cards geven tactische opties, maar kosten een MOVE.");
   }
   const availablePositions=Array.from({length:Math.max(0,v.trackLength-v.eventCursor)},(_,i)=>v.eventCursor+i)
     .filter(i=>!v.eventSlots[i]&&!v.flags.blockedScoutPositions.includes(i+1));
@@ -295,7 +304,8 @@ function opsCandidates(v,config,allowPack=true) {
 }
 export function evaluateFairOptions(view,{style="defensive"}={}) {
   checkView(view);
-  const config=STYLES[style]||STYLES.defensive;
+  const styles=view.learningModel?LEARNING_STYLES:STYLES;
+  const config=styles[style]||styles.defensive;
   let candidates=[];
   if(view.phase==="MOVE")candidates=moveCandidates(view,config);
   if(view.phase==="ACTIONS")candidates=opsCandidates(view,config);
@@ -312,3 +322,5 @@ export function explainOption(v,x) {
   return x.reason;
 }
 export const FAIR_STRATEGY_VERSION="fair-heuristic-v5";
+
+export const fairStrategyVersion=view=>view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;

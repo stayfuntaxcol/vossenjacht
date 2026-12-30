@@ -1,4 +1,5 @@
 import { initAuth } from "./firebase.js";
+import { learningLobbyFields } from "./bots/core/learningStore.js";
 import {
   getFirestore,
   addDoc,
@@ -10,6 +11,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
 const db = getFirestore();
+const learningEnabled=new URLSearchParams(window.location.search).get("advisor")==="learn";
 
 // simpele code-generator, bv. ABCD of J5K9
 function generateCode(length = 4) {
@@ -67,6 +69,7 @@ initAuth((user) => {
       currentEventId: null,
       createdAt: serverTimestamp(),
       hostUid: user.uid,
+      ...learningLobbyFields(learningEnabled),
       raidStarted: false,
       raidEndedByRooster: false,
       roosterSeen: 0,
@@ -112,6 +115,7 @@ initAuth((user) => {
         currentEventId: null,
         createdAt: serverTimestamp(),
         hostUid: user.uid,
+      ...learningLobbyFields(learningEnabled),
         raidStarted: false,
         raidEndedByRooster: false,
         roosterSeen: 0,
