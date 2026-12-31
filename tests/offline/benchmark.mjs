@@ -4,7 +4,8 @@ import {getFirestore,resetMemory,seed,read,readCollection} from "../support/memo
 import {executeBotJob} from "../../docs/js/bots/botRunner.js";
 import {resolveAfterReveal} from "../../docs/js/engine.js";
 import {rememberPublicBotHistory,chooseFairDecisionActor} from "../../docs/js/bots/core/fairBotPolicy.js";
-import {orderLeadLast} from "../../docs/js/bots/core/fairPlayerView.js";
+import {resolveLeadFoxId} from "../../docs/js/bots/core/fairPlayerView.js";
+import {nextLeadFox} from "../../docs/js/bots/core/leadRotation.js";
 
 const db=getFirestore(),gameId="synthetic",base="games/"+gameId,playerPath=id=>base+"/players/"+id;
 const active=p=>p.inYard!==false&&!p.dashed&&!p.caught;
@@ -29,7 +30,7 @@ function startingWorld(seedValue,n){
   const colors=["RED","GREEN","BLUE","YELLOW"];const offset=Math.floor(r()*colors.length);
   const players=Array.from({length:n},(_,i)=>({id:"seat"+i,name:"Seat "+(i+1),isBot:true,color:colors[(i+offset)%4],den:colors[(i+offset)%4],joinOrder:i,inYard:true,dashed:false,caught:false,burrowUsedThisRaid:false,decision:null,hand:[actionDeck.pop(),actionDeck.pop(),actionDeck.pop()],loot:[]}));
   const sack=[lootDeck.pop()],leadIndex=Math.floor(r()*n);
-  return {game:{status:"raid",phase:"MOVE",round:0,raidStarted:true,botsEnabled:true,currentEventId:null,eventTrack:track,eventRevealed:track.map(()=>false),eventTrackVersion:0,eventIndex:0,roosterSeen:0,raidEndedByRooster:false,actionDeck,lootDeck,sack,sackRemainderSeed:Math.floor(r()*0x100000000),flagsRound:flags(),leadIndex,denIntel:{},actionDiscard:[],actionDiscardPile:[],movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0},players};
+  return {game:{status:"raid",phase:"MOVE",round:0,raidStarted:true,botsEnabled:true,currentEventId:null,eventTrack:track,eventRevealed:track.map(()=>false),eventTrackVersion:0,eventIndex:0,roosterSeen:0,raidEndedByRooster:false,actionDeck,lootDeck,sack,sackRemainderSeed:Math.floor(r()*0x100000000),flagsRound:flags(),leadIndex,leadFoxId:players[leadIndex].id,denIntel:{},actionDiscard:[],actionDiscardPile:[],movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0},players};
 }
 export async function runRaid(seedValue,n,fair,options={}){
   const world=startingWorld(seedValue,n);
@@ -51,11 +52,13 @@ export async function runRaid(seedValue,n,fair,options={}){
     for(let round=1;round<=12;round++){
       let g=read(base);if(g.status==="finished")break;
       const yard=ordered().filter(active);if(!yard.length)throw Error("No yard players before round "+round);
-      const leadIndex=round===1?g.leadIndex%yard.length:(g.leadIndex%yard.length+1)%yard.length;
-      seed(base,{...g,status:"round",round,phase:"MOVE",currentEventId:null,pendingReveal:null,movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0,opsHoldUntilMs:0,discardThisRoundActionIds:[],flagsRound:flags(),leadIndex,leadFoxId:yard[leadIndex]?.id||null});
+      const {leadIndex,leadFoxId}=nextLeadFox(g,ordered());
+      seed(base,{...g,status:"round",round,phase:"MOVE",currentEventId:null,pendingReveal:null,movedPlayerIds:[],opsTurnOrder:[],opsTurnIndex:0,opsConsecutivePasses:0,opsHoldUntilMs:0,discardThisRoundActionIds:[],flagsRound:flags(),leadIndex,leadFoxId});
       for(const p of yard){await job("MOVE",p.id);if(!read(base).movedPlayerIds.includes(p.id))throw Error("MOVE stalled "+p.id+" r"+round+" deck "+read(base).lootDeck.length+"/"+read(base).actionDeck.length);}
-      const order=[...yard.slice(leadIndex),...yard.slice(0,leadIndex)].map(p=>p.id);
       g=read(base);
+      const currentYard=ordered().filter(active);
+      const start=Math.max(0,currentYard.findIndex(p=>p.id===resolveLeadFoxId(g,currentYard)));
+      const order=[...currentYard.slice(start),...currentYard.slice(0,start)].map(p=>p.id);
       seed(base,{...g,phase:"ACTIONS",opsTurnOrder:order,opsActiveCount:order.length,opsTurnIndex:0,opsConsecutivePasses:0,flagsRound:{...g.flagsRound,opsLocked:false}});
       for(let j=0;j<100;j++){
         g=read(base);if(g.flagsRound.opsLocked||g.opsConsecutivePasses>=order.length)break;

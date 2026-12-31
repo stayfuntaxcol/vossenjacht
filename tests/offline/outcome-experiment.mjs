@@ -1,6 +1,8 @@
 // One focal bot adopts a policy while all other seats and initial seed stay matched.
 // Actual engine, actual fair bot runner, one in-memory game at a time; no Firebase.
 import {runRaid} from "./benchmark.mjs";
+import {loadFrozenForecast} from "./frozenForecast.mjs";
+const {model:learningModel,profile:forecast}=loadFrozenForecast();
 const args=process.argv.slice(2);
 const runs=Number(args[0]||80),start=Number(args[1]||8001),n=Number(args[2]||4);
 const variants=args[3]?.split(",")||["exit-aware","combo-aware","joint"];
@@ -28,15 +30,15 @@ const aggregate=rows=>Object.fromEntries(Object.keys(rows[0]||{}).map(k=>[k,rows
 const results=Object.fromEntries(variants.map(v=>[v,[]]));
 for(let seed=start;seed<start+runs;seed++){
   const focalSeat="seat"+((seed-start)%n);
-  const control=await runRaid(seed,n,true,{learning:true,focalSeat,incumbentVariant:incumbent});
+  const control=await runRaid(seed,n,true,{learning:true,learningModel,focalSeat,incumbentVariant:incumbent});
   for(const variant of variants){
-    const candidate=await runRaid(seed,n,true,{learning:true,focalSeat,variant,incumbentVariant:incumbent});
+    const candidate=await runRaid(seed,n,true,{learning:true,learningModel,focalSeat,variant,incumbentVariant:incumbent});
     if(control.error||candidate.error||!control.finished||!candidate.finished){results[variant].push({seed,error:(control.error||candidate.error||"incomplete").split("\n")[0]});continue;}
     const base=score(control,focalSeat),test=score(candidate,focalSeat);
     results[variant].push({seed,base,test,baselineCombos:combos(control),candidateCombos:combos(candidate),changed:JSON.stringify(control.focalTrace?.map(x=>x.choice))!==JSON.stringify(candidate.focalTrace?.map(x=>x.choice))});
   }
 }
-const report={method:"Matched initial world; only a rotating focal bot adopts alternative; all outcomes resolved by actual engine. Score/win results causal for policy comparison within this simulator, not individual card efficacy or human performance.",n,runs,start,incumbent,groups:{}};
+const report={forecast,rotation:"original-seat-v1",method:"Matched initial world; only a rotating focal bot adopts alternative; all outcomes resolved by actual engine. Score/win results causal for policy comparison within this simulator, not individual card efficacy or human performance.",n,runs,start,incumbent,groups:{}};
 for(const [v,rows] of Object.entries(results)){
   const valid=rows.filter(x=>!x.error);
   report.groups[v]={paired:valid.length,stalls:rows.length-valid.length,errors:rows.filter(x=>x.error).slice(0,3),changed:valid.filter(x=>x.changed).length,
