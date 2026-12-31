@@ -11,6 +11,7 @@ on:
       - advisor/learning-engine
       - advisor/continuous-learning
       - advisor/outcome-learning
+      - advisor/rotation-validation
 permissions:
   contents: read
 jobs:
