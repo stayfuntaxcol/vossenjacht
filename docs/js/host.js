@@ -12,6 +12,7 @@ import { renderPlayerSlotCard } from "./cardRenderer.js";
 import { addBotToCurrentGame, startBotRunner } from "./bots/botRunner.js";
 import { addLog } from "./log.js";
 import { learningLobbyFields,loadLearningState,rememberCompletedRaid } from "./bots/core/learningStore.js";
+import {TACTICS_VERSION,tacticsLobbyFields,tacticsPolicyOf} from "./bots/core/academyTactics.js";
 import {ACADEMY_VERSION,academyLobbyFields,academyPolicyOf} from "./bots/core/academyLookahead.js";
 import {DISC_POLICY_VERSION,discLobbyFields} from "./bots/core/discPersonalities.js";
 
@@ -2000,6 +2001,7 @@ async function startNewRaidFromBoard() {
     const learningEnabled=["learn","learn-global"].includes(params.get("advisor"))||latestGame?.advisorLearningEnabled===true;
     const discEnabled=latestGame?.advisorDiscVersion===DISC_POLICY_VERSION;
     const academyEnabled=latestGame?.advisorAcademyVersion===ACADEMY_VERSION;
+    const tacticsEnabled=latestGame?.advisorTacticsVersion===TACTICS_VERSION;
     const learningSource=params.get("advisor")==="learn-global"||latestGame?.advisorLearningSource==="central"?"central":"local";
     if(learningEnabled&&latestGame?.status==="finished")await learnCompletedGame(gameId,latestGame);
     const code = generateCode();
@@ -2013,10 +2015,12 @@ async function startNewRaidFromBoard() {
       round: 0,
       currentEventId: null,
       createdAt: serverTimestamp(),
-      hostUid: (learningEnabled||discEnabled||academyEnabled)?hostUid:null,
+      hostUid: (learningEnabled||discEnabled||academyEnabled||tacticsEnabled)?hostUid:null,
       ...learningLobbyFields(learningEnabled,undefined,learningSource),
       ...discLobbyFields(discEnabled),
       ...academyLobbyFields(academyEnabled),
+      ...tacticsLobbyFields(tacticsEnabled),
+      ...(tacticsEnabled?{advisorTacticsPolicy:tacticsPolicyOf(latestGame?.advisorTacticsPolicy)}:{}),
       ...(academyEnabled?{advisorAcademyPolicy:academyPolicyOf(latestGame?.advisorAcademyPolicy)}:{}),
       raidStarted: false,
       raidEndedByRooster: false,

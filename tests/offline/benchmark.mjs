@@ -6,6 +6,7 @@ import {resolveAfterReveal} from "../../docs/js/engine.js";
 import {rememberPublicBotHistory,chooseFairDecisionActor} from "../../docs/js/bots/core/fairBotPolicy.js";
 import {resolveLeadFoxId} from "../../docs/js/bots/core/fairPlayerView.js";
 import {nextLeadFox} from "../../docs/js/bots/core/leadRotation.js";
+import {tacticsLobbyFields} from "../../docs/js/bots/core/academyTactics.js";
 import {academyLobbyFields} from "../../docs/js/bots/core/academyLookahead.js";
 import {discLobbyFields} from "../../docs/js/bots/core/discPersonalities.js";
 
@@ -36,7 +37,8 @@ function startingWorld(seedValue,n){
 }
 export async function runRaid(seedValue,n,fair,options={}){
   const world=startingWorld(seedValue,n);
-  Object.assign(world.game,discLobbyFields(options.discEnabled===true),academyLobbyFields(options.academyEnabled===true));
+  Object.assign(world.game,discLobbyFields(options.discEnabled===true),academyLobbyFields(options.academyEnabled===true),tacticsLobbyFields(options.tacticsEnabled===true));
+  if(options.tacticsEnabled){world.game.advisorTacticsPolicy=options.tacticsPolicy||"measured";if(!options.applyAll)world.game.advisorTacticsExperimentSeat=options.focalSeat;}
   if(options.academyEnabled)world.game.advisorAcademyPolicy=options.academyPolicy||"balanced";
   if(options.academyEnabled&&!options.applyAll)world.game.advisorAcademyExperimentSeat=options.focalSeat;
   if(options.learning){
@@ -104,6 +106,7 @@ export async function runRaid(seedValue,n,fair,options={}){
     fairAudits:logs.filter(x=>x.fairAudit).length,
     discAudits:logs.filter(x=>x.fairAudit?.discPolicy).length,
     academyAudits:logs.filter(x=>x.fairAudit?.academyVersion).length,
+    tacticsAudits:logs.filter(x=>x.fairAudit?.academyTacticsVersion).length,
     ...(options.focalSeat?{focalTrace:logs.filter(x=>x.playerId===options.focalSeat).map(x=>({round:x.round,phase:x.phase,kind:x.kind,choice:x.choice,card:x.fairAudit?.candidateScores?.[0]?.cardName||null,params:x.fairAudit?.candidateScores?.[0]?.params||{},information:x.fairAudit?.information||null,variant:x.fairAudit?.outcomeVariant||null}))}:{}),
     ...(options.exportLearningRaid&&g.status==="finished"&&!error?{learningRaid:{
       mode:"synthetic-offline",gameId:options.gameId||"synthetic-"+seedValue,

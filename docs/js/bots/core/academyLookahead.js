@@ -23,9 +23,9 @@ const DRAW_MEAN=58/36;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const choices=['LURK','BURROW','DASH'];
 const sum=x=>x.reduce((a,b)=>a+b,0);
-function rng(seed){let z=seed>>>0;return ()=>{z=(z+0x6D2B79F5)|0;let t=z;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
-function hash(v){let h=2166136261;for(const c of JSON.stringify(v)){h=Math.imul(h^c.charCodeAt(0),16777619);}return h>>>0;}
-function shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+export function rng(seed){let z=seed>>>0;return ()=>{z=(z+0x6D2B79F5)|0;let t=z;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296;};}
+export function hash(v){let h=2166136261;for(const c of JSON.stringify(v)){h=Math.imul(h^c.charCodeAt(0),16777619);}return h>>>0;}
+export function shuffle(a,r){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 function assertView(v){if(v?.modelVersion!=='fair-view-v1'||!Object.isFrozen(v)||'game'in v||'eventTrack'in v)throw Error('Academy requires frozen fair view');}
 function remove(bag,ev){const ix=bag.indexOf(ev);if(ix<0)return false;bag.splice(ix,1);return true;}
 function compatible(fixed,pool,known){
@@ -99,7 +99,7 @@ function rivalCurrent(v,p,r,predict){
  const hideUsed=v.pastDecisions.some(x=>x.playerId===p.id&&x.decision==='BURROW');
  return !hideUsed&&r()<.32?'BURROW':'LURK';
 }
-function simulate(v,track,choice,seed,predict){
+export function simulateAcademyWorld(v,track,choice,seed,predict){
  const r=rng(seed),known=v.eventSlots.map(x=>x?.eventId||null),cursor=v.eventCursor;
  let crows=v.roosterSeen,deck=v.lootDeckCount,sack=Array.from({length:v.sackCount},()=>draw(r)),lead=v.leadFoxId;
  const drawCard=()=>{if(deck<=0)return null;deck--;return draw(r);};
@@ -112,7 +112,7 @@ function simulate(v,track,choice,seed,predict){
   current:me?choice:p.inYard?rivalCurrent(v,p,r,predict):null,
  };});
  const me=all.find(p=>p.me);if(!me)return null;
- let immediateCaught=false;
+ let immediateCaught=false,stayed=false;
  for(let i=cursor;i<track.length;i++){
   const active=all.filter(p=>p.active);if(!active.length)break;
   if(i>cursor){
@@ -147,6 +147,7 @@ function simulate(v,track,choice,seed,predict){
    if(p.current==='BURROW')p.hide=false;
    if(p.current==='DASH'){p.escaped=true;p.active=false;}
   }
+  if(i===cursor)stayed=me.active&&!me.caught;
   if(ev==='ROOSTER_CROW')crows++;
   if(terminal)break;
   const bonus=drawCard();if(bonus!=null)sack.push(bonus);
@@ -154,7 +155,7 @@ function simulate(v,track,choice,seed,predict){
  const n=all.filter(p=>p.escaped&&!p.caught).length;
  const scores=all.map(p=>p.caught?0:sum(p.loot)+(p.escaped&&n?sum(sack)/n:0));
  const idx=all.indexOf(me),score=scores[idx],best=Math.max(...scores);
- return {score,immediateCaught,caught:me.caught,win:score===best?1/scores.filter(x=>x===best).length:0};
+ return {score,immediateCaught,caught:me.caught,stayed,win:score===best?1/scores.filter(x=>x===best).length:0};
 }
 // Same sampled worlds and random stream for all candidates. Bounded by an
 // explicit sample count: no caching of secret inputs, no persistent moves.
@@ -163,12 +164,12 @@ export function evaluateAcademy(v,legal,predict,{samples=96}={}){
  if(v.phase!=='DECISION'||!v.availability.decision||!legal.length||!v.me.denColor||!v.playersPublic.some(p=>p.id===v.me.id))return null;
  const beliefs=compileEventBeliefs(v);if(!beliefs.length)return null;
  const count=clamp(Math.trunc(samples)||96,16,128);
- const seed=hash({...v,academyPolicy:undefined}),r=rng(seed);
+ const seed=hash({...v,academyPolicy:undefined,academyTacticsVersion:undefined,academyTacticsPolicy:undefined}),r=rng(seed);
  const dashPriors=new Map(v.playersPublic.filter(p=>p.inYard&&p.id!==v.me.id).map(p=>[p.id,predict(v,p)]));
  const values=legal.map(choice=>({choice,score:0,immediateRisk:0,captureRisk:0,win:0,upside:0}));
  for(let i=0;i<count;i++){
   const track=sampleEventBelief(beliefs,r),worldSeed=Math.floor(r()*4294967296);
-  for(const a of values){const x=simulate(v,track,a.choice,worldSeed,dashPriors);if(!x)return null;a.score+=x.score;a.immediateRisk+=Number(x.immediateCaught);a.captureRisk+=Number(x.caught);a.win+=x.win;a.upside+=Math.max(0,x.score-10);}
+  for(const a of values){const x=simulateAcademyWorld(v,track,a.choice,worldSeed,dashPriors);if(!x)return null;a.score+=x.score;a.immediateRisk+=Number(x.immediateCaught);a.captureRisk+=Number(x.caught);a.win+=x.win;a.upside+=Math.max(0,x.score-10);}
  }
  return {version:ACADEMY_VERSION,samples:count,options:values.map(a=>({...a,score:a.score/count,immediateRisk:a.immediateRisk/count,captureRisk:a.captureRisk/count,win:a.win/count,upside:a.upside/count}))};
 }
