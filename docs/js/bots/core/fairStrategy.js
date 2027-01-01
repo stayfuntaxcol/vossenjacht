@@ -4,7 +4,10 @@ import { getActionDefByName } from "../../cards.js";
 import {discConfig,discScoutScore,discGain} from "./discPersonalities.js";
 import { learnedDashProbability } from "./learningModel.js";
 import { exitAware,comboAware } from "./outcomePolicy.js";
+import { ACADEMY_VERSION,ACADEMY_POLICIES,academyPolicyOf,evaluateAcademy } from "./academyLookahead.js";
 const COLORS=["RED","YELLOW","GREEN","BLUE"];
+// Cache only within a frozen legal snapshot; human styles share identical samples.
+const academyCache=new WeakMap();
 const DRAW_EV=58/36; // 20 eggs*1 + 10 hens*2 + 6 prize hens*3
 const STYLES={
   defensive:{risk:1.28,loot:0.94,info:1.22,attack:0.85},
@@ -329,6 +332,30 @@ export function evaluateFairOptions(view,{style="defensive",discProfile=null}={}
   if(view.phase==="MOVE")candidates=moveCandidates(view,config);
   if(view.phase==="ACTIONS")candidates=opsCandidates(view,config);
   if(view.phase==="DECISION"&&view.availability.decision)candidates=decisionCandidates(view,config);
+  if(view.academyVersion===ACADEMY_VERSION&&view.phase==="DECISION"&&candidates.length){
+    const rollouts=academyCache.has(view)?academyCache.get(view):evaluateAcademy(view,candidates.map(x=>x.choice),predictOtherDash);
+    academyCache.set(view,rollouts);
+    if(rollouts){
+      const policy=ACADEMY_POLICIES[academyPolicyOf(view.academyPolicy)];
+      const penalty=style==="defensive"?policy.defensivePenalty:policy.aggressivePenalty;
+      candidates=candidates.map(x=>{
+        const sim=rollouts.options.find(y=>y.choice===x.choice);
+        if(!sim)return x;
+        const riskPenalty=penalty*sim.captureRisk;
+        // Blend provisional rollout estimates with current validated heuristic.
+        // A terminal direct risk of 100% is never preferred over a safe exit.
+        const competitive=style==="aggressive"?((policy.winWeight||0)*sim.win+(policy.upsideWeight||0)*sim.upside):0;
+        const certain=view.nextEvent.kind==="known";
+        const blend=policy.blend*(policy.activation==="late"?(view.roosterSeen>=2?1:.04):
+          policy.activation==="informed"?(certain?1:view.roosterSeen>=2?.65:.04):
+          policy.activation==="selective"?(view.roosterSeen>=2?1:certain?.70:style==="aggressive"?.12:.35):1);
+        const score=blend*(sim.score-riskPenalty+competitive)+(1-blend)*x.score;
+        return {...x,score:sim.immediateRisk===1?-100:score,risk:sim.immediateRisk,
+          academy:{samples:rollouts.samples,expectedScore:sim.score,captureRisk:sim.captureRisk,winShare:sim.win,upside:sim.upside},reason:
+          x.reason+" Academy: "+rollouts.samples+" mogelijke toekomsten, gemiddeld "+sim.score.toFixed(1)+" eindpunten (modelschatting)."};
+      });
+    }
+  }
   // All options are produced using legal-view inputs. Final transaction still revalidates.
   return {phase:view.phase,style,information:view.nextEvent.kind,estimatedDashers:others(view).reduce((s,p)=>s+predictOtherDash(view,p),0),options:ranks(candidates)};
 }
@@ -342,4 +369,4 @@ export function explainOption(v,x) {
 }
 export const FAIR_STRATEGY_VERSION="fair-heuristic-v5";
 
-export const fairStrategyVersion=view=>view?.outcomeVariant?"fair-heuristic-v7-experiment":view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;
+export const fairStrategyVersion=view=>view?.academyVersion===ACADEMY_VERSION?ACADEMY_VERSION:view?.outcomeVariant?"fair-heuristic-v7-experiment":view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;

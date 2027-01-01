@@ -41,10 +41,11 @@ export function selectFairBotOption(input) {
   // No raw data or hidden/admin metrics in the audit. Candidate score is a heuristic.
   const audit={advisorVersion:fairStrategyVersion(view),style,information,estimatedDashers,...(discProfile?{discPolicy:DISC_POLICY_VERSION,discProfile}:{}),
     ...(view.outcomeVariant?{outcomeVariant:view.outcomeVariant}:{}),
+    ...(option?.academy?{academyVersion:view.academyVersion,academyPolicy:view.academyPolicy,academySamples:option.academy.samples}:{}),
     ...(view.learningModel?{learningVersion:view.learningModel.version,learningRaids:view.learningModel.raids,learningObservations:view.learningModel.observations,learningSource:view.learningSource,learningRevision:view.learningRevision}:{}),
     observedCurrentDecisions:view.observedDecisions.map(({targetId,decision,source})=>({targetId,decision,source})),
     chosenReason:option?.reason||"No legal candidate",
-    candidateScores:options.map(o=>({choice:o.choice,cardName:o.cardName||null,params:o.params||{},score:o.score,risk:o.risk??null}))};
+    candidateScores:options.map(o=>({choice:o.choice,cardName:o.cardName||null,params:o.params||{},score:o.score,risk:o.risk??null,...(o.academy?{academy:o.academy}:{})}))};
   return {option,audit};
 }
 export function botOpsPlayFromOption(option) {
