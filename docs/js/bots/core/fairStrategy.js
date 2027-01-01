@@ -1,3 +1,4 @@
+import { TACTICS_VERSION,evaluateTactics } from "./academyTactics.js";
 // Initial fair decision policy. Consumes ONLY the allow-listed FairPlayerView.
 // Scores are heuristic expected-value proxies, not calibrated win probabilities.
 import { getActionDefByName } from "../../cards.js";
@@ -356,6 +357,23 @@ export function evaluateFairOptions(view,{style="defensive",discProfile=null}={}
       });
     }
   }
+  if(view.academyTacticsVersion===TACTICS_VERSION&&["MOVE","ACTIONS"].includes(view.phase)&&candidates.length){
+    const futureConfig=v=>discConfig(styles[discProfile?(["D","I"].includes(v.me.discProfile)?"aggressive":"defensive"):style]||styles.defensive,discProfile?v.me.discProfile:null);
+    const result=evaluateTactics(view,candidates,{ops:(v,allow)=>opsCandidates(v,futureConfig(v),allow),decisions:v=>decisionCandidates(v,futureConfig(v)),predict:predictOtherDash},{style,policyId:view.academyTacticsPolicy});
+    if(result){
+      const anchor=candidates.find(x=>x.key===result.anchor);
+      candidates=candidates.map(o=>{
+        const sim=result.options.find(x=>x.key===o.key);if(!sim)return o;
+        const projection=(anchor?.score??0)+sim.delta;
+        // Marginal final-score gain competes with saved cards and the incumbent
+        // DISC utility. Scores for unexpanded legal moves remain comparable.
+        const cost=o.choice==="PLAY"?.20:0;
+        const score=(1-result.blend)*o.score+result.blend*(projection-cost);
+        const plan=sim.followUp&&sim.followRate>=.35&&sim.comboGain>.10?(" Mogelijke vervolgkaart(en): "+sim.followUp+" (indien de situatie en beurt het toelaten)."):"";
+        return {...o,score,tactics:{samples:sim.samples,expectedScore:sim.expectedScore,captureRisk:sim.captureRisk,winShare:sim.winShare,delta:sim.delta,followUp:sim.followUp,followRate:sim.followRate,comboGain:sim.comboGain},reason:o.reason+" Academy: "+sim.samples+" scenario's, gemiddeld "+sim.expectedScore.toFixed(1)+" eindpunten (modelschatting)."+plan};
+      });
+    }
+  }
   // All options are produced using legal-view inputs. Final transaction still revalidates.
   return {phase:view.phase,style,information:view.nextEvent.kind,estimatedDashers:others(view).reduce((s,p)=>s+predictOtherDash(view,p),0),options:ranks(candidates)};
 }
@@ -369,4 +387,4 @@ export function explainOption(v,x) {
 }
 export const FAIR_STRATEGY_VERSION="fair-heuristic-v5";
 
-export const fairStrategyVersion=view=>view?.academyVersion===ACADEMY_VERSION?ACADEMY_VERSION:view?.outcomeVariant?"fair-heuristic-v7-experiment":view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;
+export const fairStrategyVersion=view=>view?.academyTacticsVersion===TACTICS_VERSION&&["MOVE","ACTIONS"].includes(view.phase)?TACTICS_VERSION:view?.academyVersion===ACADEMY_VERSION?ACADEMY_VERSION:view?.outcomeVariant?"fair-heuristic-v7-experiment":view?.learningModel?"fair-heuristic-v6-learning":FAIR_STRATEGY_VERSION;

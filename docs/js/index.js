@@ -1,5 +1,6 @@
 import { initAuth } from "./firebase.js";
 import { learningLobbyFields } from "./bots/core/learningStore.js";
+import {tacticsLobbyFields} from "./bots/core/academyTactics.js";
 import {academyLobbyFields} from "./bots/core/academyLookahead.js";
 import {discLobbyFields} from "./bots/core/discPersonalities.js";
 import {
@@ -17,6 +18,7 @@ const lobbyParams=new URLSearchParams(window.location.search);
 const learningMode=lobbyParams.get("advisor");
 const discEnabled=lobbyParams.get("disc")==="1";
 const academyEnabled=lobbyParams.get("academy")==="1";
+const tacticsEnabled=lobbyParams.get("tactics")==="1";
 const learningEnabled=learningMode==="learn"||learningMode==="learn-global";
 const learningSource=learningMode==="learn-global"?"central":"local";
 
@@ -79,6 +81,7 @@ initAuth((user) => {
       ...learningLobbyFields(learningEnabled,undefined,learningSource),
       ...discLobbyFields(discEnabled),
       ...academyLobbyFields(academyEnabled),
+      ...tacticsLobbyFields(tacticsEnabled),
       raidStarted: false,
       raidEndedByRooster: false,
       roosterSeen: 0,
@@ -127,6 +130,7 @@ initAuth((user) => {
       ...learningLobbyFields(learningEnabled,undefined,learningSource),
       ...discLobbyFields(discEnabled),
       ...academyLobbyFields(academyEnabled),
+      ...tacticsLobbyFields(tacticsEnabled),
         raidStarted: false,
         raidEndedByRooster: false,
         roosterSeen: 0,
