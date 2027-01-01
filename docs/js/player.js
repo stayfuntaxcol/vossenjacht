@@ -8,6 +8,7 @@ import { collectAdvisorDecisionRows, getFairAdvisorHint } from "./bots/advisor/f
 import { resolveLeadFoxId } from "./bots/core/fairPlayerView.js";
 import { getCurrentScoutRecords, isCurrentEventPublic, makeScoutRecord, retainScoutKnowledge, scoutWriteFields, trackVersionOf } from "./bots/core/scoutKnowledge.js";
 import { showHint } from "./ui/hintOverlay.js";
+import { groupLeadRoster,createLeadGroupHeading,appendLeadExitGroup } from "./ui/leadRoster.js";
 
 // Engine hooks
 import { applyKickUpDust, applyPackTinker } from "./engine.js";
@@ -358,10 +359,10 @@ function renderLeadCommandCenterUI(round, players, logs) {
 
   const header = document.createElement("p");
   header.className = "lead-command-subtitle";
-  header.textContent = `Ronde ${targetRound} – overzicht van alle keuzes per speler.`;
+  header.textContent = `Ronde ${targetRound} – keuzes van actieve vossen.`;
   leadCommandContent.appendChild(header);
 
-  const orderedPlayers = sortPlayersByJoinOrder(players || []);
+  const orderedPlayers = sortPlayersByJoinOrder(roster || []);
 
   if (!orderedPlayers.length) {
     const msg = document.createElement("p");
@@ -372,7 +373,9 @@ function renderLeadCommandCenterUI(round, players, logs) {
     return;
   }
 
-  orderedPlayers.forEach((p) => {
+  const groups=groupLeadRoster(orderedPlayers);
+  leadCommandContent.appendChild(createLeadGroupHeading(document,'IN DE YARD',groups.active.length,'active'));
+  groups.active.forEach((p) => {
     const group = perPlayer.get(p.id) || { moves: [], actions: [], decisions: [] };
     // Same committed current-round decisions as the fair LeadFox advisor.
     if(p.decisionRound===targetRound&&["LURK","BURROW","HIDE","DASH"].includes(p.decision)) group.decisions=[{choice:"DECISION_"+p.decision}];
@@ -439,6 +442,8 @@ function renderLeadCommandCenterUI(round, players, logs) {
     block.appendChild(phaseGrid);
     leadCommandContent.appendChild(block);
   });
+  appendLeadExitGroup(document,leadCommandContent,'DASH · veilig ontsnapt','dashed',groups.dashed);
+  appendLeadExitGroup(document,leadCommandContent,'CAUGHT · gevangen','caught',groups.caught);
 }
 
 
@@ -575,19 +580,19 @@ function closeLeadCommandCenter() {
 
 // Koppeling van Action Card naam -> asset-bestand in /assets
 const ACTION_CARD_IMAGES = {
-  "Scatter!": "card_action_scatter.png",
-  "Den Signal": "card_action_den_signal.png",
-  "No-Go Zone": "card_action_no_go_zone.png",
-  "Kick Up Dust": "card_action_kick_up_dust.png",
-  "Burrow Beacon": "card_action_burrow_beacon.png",
-  "Molting Mask": "card_action_molting_mask.png",
-  "Hold Still": "card_action_hold_still.png",
-  "Nose for Trouble": "card_action_nose_for_trouble.png",
-  "Scent Check": "card_action_scent_check.png",
-  "Follow the Tail": "card_action_follow_tail.png",
-  "Alpha Call": "card_action_alpha_call.png",
-  "Pack Tinker": "card_action_pack_tinker.png",
-  "Mask Swap": "card_action_mask_swap.png",
+  "Scatter!": "card_action_scatter.webp",
+  "Den Signal": "card_action_den_signal.webp",
+  "No-Go Zone": "card_action_no_go_zone.webp",
+  "Kick Up Dust": "card_action_kick_up_dust.webp",
+  "Burrow Beacon": "card_action_burrow_beacon.webp",
+  "Molting Mask": "card_action_molting_mask.webp",
+  "Hold Still": "card_action_hold_still.webp",
+  "Nose for Trouble": "card_action_nose_for_trouble.webp",
+  "Scent Check": "card_action_scent_check.webp",
+  "Follow the Tail": "card_action_follow_tail.webp",
+  "Alpha Call": "card_action_alpha_call.webp",
+  "Pack Tinker": "card_action_pack_tinker.webp",
+  "Mask Swap": "card_action_mask_swap.webp",
 };
 
 // Hero / spelerkaart
@@ -642,22 +647,22 @@ const lootCardsGrid = document.getElementById("lootCardsGrid");
 
 /* === Simple Host Icon Mapper (DROP-IN) === */
 const HOST_FILES = {
-  idle_start: "host_sleeping.png",
-  move_cta: "host_holdup.png",
-  actions_turn: "host_thumbsup.png",
-  actions_wait: "host_nowwhat_stare.png",
-  decision_cta: "host_holdup.png",
-  reveal: "host_nowwhat_stare.png",
-  pass: "host_dontknow.png",
-  success: "host_muscle_flex.png",
-  scatter: "host_holdup.png",
-  beacon: "host_scared_fear.png",
-  ops_locked: "host_jerkmove.png",
-  loot_big: "host_rich_money.png",
-  caught: "host_sad_defeated.png",
-  end: "host_sad_defeated.png",
+  idle_start: "host_sleeping.webp",
+  move_cta: "host_holdup.webp",
+  actions_turn: "host_thumbsup.webp",
+  actions_wait: "host_nowwhat_stare.webp",
+  decision_cta: "host_holdup.webp",
+  reveal: "host_nowwhat_stare.webp",
+  pass: "host_dontknow.webp",
+  success: "host_muscle_flex.webp",
+  scatter: "host_holdup.webp",
+  beacon: "host_scared_fear.webp",
+  ops_locked: "host_jerkmove.webp",
+  loot_big: "host_rich_money.webp",
+  caught: "host_sad_defeated.webp",
+  end: "host_sad_defeated.webp",
 };
-const HOST_DEFAULT_FILE = "host_thumbsup.png";
+const HOST_DEFAULT_FILE = "host_thumbsup.webp";
 
 function setHost(kind, text) {
   const statusEl = document.getElementById("hostStatusLine");
@@ -693,36 +698,36 @@ function setHost(kind, text) {
 
 // ===== Host/Coach – onderbalk met stickers =====
 const HOST_BASE = "./assets/";
-const HOST_DEFAULT = "host_thumbsup.png";
+const HOST_DEFAULT = "host_thumbsup.webp";
 
 export const HOST_INTENTS = {
-  confirm: ["host_thumbsup.png", "host_easypeazy.png"],
-  power: ["host_muscle_flex.png", "host_rich_money.png"],
+  confirm: ["host_thumbsup.webp", "host_easypeazy.webp"],
+  power: ["host_muscle_flex.webp", "host_rich_money.webp"],
   tip: [
-    "host_holdup.png",
-    "host_nowwhat_stare.png",
-    "host_oops_nowwhat.png",
-    "host_drink_coffee.png",
-    "host_toldyouso.png",
-    "host_difficult_sweat.png",
+    "host_holdup.webp",
+    "host_nowwhat_stare.webp",
+    "host_oops_nowwhat.webp",
+    "host_drink_coffee.webp",
+    "host_toldyouso.webp",
+    "host_difficult_sweat.webp",
   ],
-  warn: ["host_scared_fear.png", "host_disbelief.png", "host_jerkmove.png"],
+  warn: ["host_scared_fear.webp", "host_disbelief.webp", "host_jerkmove.webp"],
   fail: [
-    "host_sad_defeated.png",
-    "host_reallysad_tears.png",
-    "host_crying_tears.png",
-    "host_knockedout.png",
-    "host_dead.png",
-    "host_discusted_flies.png",
+    "host_sad_defeated.webp",
+    "host_reallysad_tears.webp",
+    "host_crying_tears.webp",
+    "host_knockedout.webp",
+    "host_dead.webp",
+    "host_discusted_flies.webp",
   ],
   fun: [
-    "host_lol_tears.png",
-    "host_dontknow.png",
-    "host_oops_saint.png",
-    "host_inlove.png",
-    "host_loveyou_kiss.png",
+    "host_lol_tears.webp",
+    "host_dontknow.webp",
+    "host_oops_saint.webp",
+    "host_inlove.webp",
+    "host_loveyou_kiss.webp",
   ],
-  idle: ["host_sleeping.png"],
+  idle: ["host_sleeping.webp"],
 };
 export const HOST_TRIGGERS = {
   action_success: "confirm",
@@ -1443,11 +1448,11 @@ function setActionFeedback(msg) {
 // ===== PLAYER CARD ART (card_player1–5) =====
 
 const PLAYER_CARD_FILES = [
-  "card_player1.png",
-  "card_player2.png",
-  "card_player3.png",
-  "card_player4.png",
-  "card_player5.png",
+  "card_player1.webp",
+  "card_player2.webp",
+  "card_player3.webp",
+  "card_player4.webp",
+  "card_player5.webp",
 ];
 
 function pickPlayerCardFile(player) {
@@ -2175,9 +2180,9 @@ function openHandCardDetail(index) {
 function getLootCardImage(card) {
   const tRaw = (card && (card.t || card.type)) || "";
   const t = String(tRaw).toUpperCase();
-  if (t.includes("PRIZE")) return "card_loot_prize_hen.png";
-  if (t.includes("HEN")) return "card_loot_hen.png";
-  if (t.includes("EGG")) return "card_loot_egg.png";
+  if (t.includes("PRIZE")) return "card_loot_prize_hen.webp";
+  if (t.includes("HEN")) return "card_loot_hen.webp";
+  if (t.includes("EGG")) return "card_loot_egg.webp";
   return null;
 }
 

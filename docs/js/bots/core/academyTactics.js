@@ -68,7 +68,7 @@ function play(v,track,o,r){
  const newUid='academy-sim-'+v.me.actionsPlayedThisRound;
  v.publicDiscard.push({uid:newUid,name:card});
  if(card==='Den Signal')v.flags.denImmune[v.me.denColor]=true;
- if(card==='Nose for Trouble')v.flags.myPredictionId=p.eventId;
+ if(card==='Nose for Trouble'){const predictions=v.flags.myPredictionIds||(v.flags.myPredictionId?[v.flags.myPredictionId]:[]);if(predictions.length)v.flags.myPredictionIds=[...predictions,p.eventId];else v.flags.myPredictionId=p.eventId;}
  if(card==='Burrow Beacon')v.flags.lockEvents=true;
  if(card==='Hold Still')v.flags.opsLocked=true;
  if(card==='Kick Up Dust')shuffleFuture(v,track,r);
@@ -144,7 +144,7 @@ export function evaluateTactics(view,candidates,callbacks,{style='defensive',pol
  // Explore a bounded shortlist of distinct actions. Every original legal
  // candidate remains selectable via its incumbent score, never a hard cap.
  const shortlist=view.phase==='MOVE'?sorted.slice(0,5):[
-  ...sorted.filter(o=>o.choice==='PASS'),...sorted.filter(o=>o.choice==='PLAY'&&supported.has(o.cardName)).slice(0,5)];
+  ...sorted.filter(o=>o.choice==='PASS'),...sorted.filter(o=>o.choice==='PLAY'&&!o.deprioritized&&supported.has(o.cardName)).slice(0,5)];
  if(shortlist.length<2)return null;
  const random=rng(hash({...view,academyTacticsPolicy:undefined,academyPolicy:undefined})),worlds=Array.from({length:policy.samples},()=>({track:sampleEventBelief(beliefs,random),seed:Math.floor(random()*4294967296)}));
  const predictions=[];
