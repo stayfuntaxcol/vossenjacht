@@ -37,7 +37,8 @@ test("combo scoring avoids invalidating an already correct Nose prediction witho
  const p={...me,hand:[{name:"Kick Up Dust"}],scoutPeek:{round:2,index:1,pos:2,trackVersion:0,eventId:"DOG_CHARGE",by:"p"}};
  const flagsRound={predictions:[{playerId:"p",eventId:"DOG_CHARGE"}]};
  const base=option(input("ACTIONS",null,p,{flagsRound}),"PLAY","Kick Up Dust"),joint=option(input("ACTIONS","combo-aware",p,{flagsRound}),"PLAY","Kick Up Dust");
- assert.ok(joint.score<base.score);
+ assert.ok(base.deprioritized&&joint.deprioritized);
+ assert.ok(base.score<.30&&joint.score<.30);
 });
 test("outcome experiment remains invariant to hidden event order and opponent private state",()=>{
  const a=input("DECISION","joint",me,{leadFoxId:"q"});

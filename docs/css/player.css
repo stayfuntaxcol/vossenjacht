@@ -1572,3 +1572,11 @@ body.player-body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Lead Command Center: compact public exit status, separate from active choices. */
+.lead-roster-heading { font-size: .9rem; font-weight: 700; margin: .25rem 0 0; letter-spacing: .035em; color: #e8dfcb; }
+.lead-exit-group { border-top: 1px solid rgba(255,255,255,.25); padding-top: .65rem; margin-top: .15rem; }
+.lead-roster-dashed { color: #addec7; }
+.lead-roster-caught { color: #f3b1a3; }
+.lead-exit-list { display:flex; flex-wrap:wrap; gap:.4rem .55rem; margin:.5rem 0 .1rem; padding:0; list-style:none; }
+.lead-exit-list li { font-size:.9rem; border:1px solid rgba(255,255,255,.2); border-radius: .45rem; padding:.3rem .6rem; overflow-wrap:anywhere; color:#e4e0d9; background:rgba(255,255,255,.035); }

@@ -222,6 +222,33 @@ function futureCardValue(v,card,config){
   const base=protective?.82:card==="Nose for Trouble"?.55:card==="Pack Tinker"?.48:card==="Scent Check"?.42:.25;
   return horizon*base*(protective&&v.me.burrowRemaining===0?1.25:1)*(exitAware(v)&&projectedExit(v,config) ? .12 : 1);
 }
+function shuffledFuture(v) {
+  const slots=v.eventSlots.slice(v.eventCursor),n=slots.length;
+  if(n<2||v.flags.lockHead)return [];
+  const unknown=slots.filter(x=>!x).length,weights=new Map();
+  if(unknown&&!v.unseenEventEstimate?.events?.length)return [];
+  for(const slot of slots.filter(Boolean))weights.set(slot.eventId,(weights.get(slot.eventId)||0)+1/n);
+  for(const e of v.unseenEventEstimate?.events||[])weights.set(e.eventId,(weights.get(e.eventId)||0)+unknown/n*e.probability);
+  return [...weights].map(([eventId,probability])=>({eventId,probability})).filter(x=>x.probability>0);
+}
+// Weigh a shuffle against an already committed own Nose prediction. The
+// prediction is legal knowledge; the actual future event is not. A card can
+// still be played manually. Only propose self-disruption if a net tactical
+// improvement justifies forfeiting the expected bonus and known position.
+function predictionShuffleTradeoff(v,config,mix) {
+  const ids=v.flags.myPredictionIds||(v.flags.myPredictionId?[v.flags.myPredictionId]:[]);
+  if(!ids.length||!v.lootDeckCount)return {allow:true,cost:0,note:''};
+  const expected=(dist)=>dist.reduce((sum,e)=>sum+e.probability*Math.min(v.lootDeckCount,ids.filter(id=>id===e.eventId).length),0);
+  const before=expected(events(v)),after=expected(mix);
+  const cost=Math.max(0,before-after)*DRAW_EV*(config.loot??1);
+  const certain=nextKnown(v)&&before>0;
+  if(certain){
+    const keep=Math.max(...decisionCandidates(v,config).map(x=>x.score));
+    const change=mix.length?Math.max(...decisionCandidates(v,config,mix).map(x=>x.score)):-Infinity;
+    if(change-keep<=cost+.35)return {allow:false,cost,note:'Bewaar Kick Up Dust: schudden brengt je bekende Nose for Trouble-voorspelling in gevaar zonder voldoende voordeel.'};
+  }
+  return {allow:true,cost,note:cost>0?' Let op: dit verzwakt je eigen Nose for Trouble-voorspelling en kan de extra buit kosten.':''};
+}
 function opsCandidates(v,config,allowPack=true) {
   if(!v.availability.actions)return [];
   const c=[{kind:"ACTIONS",key:"PASS",choice:"PASS",score:.30,risk:null,reason:"Bewaar een action card als spelen nu weinig voordeel heeft.",params:{}}];
@@ -251,16 +278,20 @@ function opsCandidates(v,config,allowPack=true) {
       }
       case "NOSE_FOR_TROUBLE":{
         const best=[...events(v)].sort((a,b)=>b.probability-a.probability||a.eventId.localeCompare(b.eventId))[0];
-        if(best&&v.lootDeckCount>0&&best.eventId!==v.flags.myPredictionId){const prior=v.flags.myPredictionId?probability(v,v.flags.myPredictionId):0;add(name,(best.probability-prior)*DRAW_EV,"Voorspel of verbeter je eerdere voorspelling; een correcte voorspelling geeft eenmaal buit.",{eventId:best.eventId,known:nextKnown(v)});}
+        if(best&&v.lootDeckCount>0&&!(v.flags.myPredictionIds||[v.flags.myPredictionId]).includes(best.eventId)){const prior=v.flags.myPredictionId?probability(v,v.flags.myPredictionId):0;add(name,(best.probability-prior)*DRAW_EV,"Voorspel of verbeter je eerdere voorspelling; een correcte voorspelling geeft eenmaal buit.",{eventId:best.eventId,known:nextKnown(v)});}
         break;
       }
       case "BURROW_BEACON":
-        if(rival.length&&!v.flags.lockEvents&&roundLeft(v)>0)add(name,(nextKnown(v)&&nextRisk<.3?1.3:0.05)+(comboAware(v)&&nextKnown(v)&&v.flags.myPredictionId===events(v)[0]?.eventId? .65:0),"Zet een gunstige bekende Event Track vast tegen latere wissels.");
+        if(rival.length&&!v.flags.lockEvents&&roundLeft(v)>0)add(name,(nextKnown(v)&&nextRisk<.3?1.3:0.05)+(comboAware(v)&&nextKnown(v)&&(v.flags.myPredictionIds||[v.flags.myPredictionId]).includes(events(v)[0]?.eventId)? .65:0),"Zet een gunstige bekende Event Track vast tegen latere wissels.");
         break;
       case "HOLD_STILL":
         if(rival.length)add(name,nextKnown(v)&&nextRisk<.2?1.1:0.1,"Stop tegenreacties wanneer jouw positie al gunstig is.");break;
       case "KICK_UP_DUST":
-        if(!v.flags.lockEvents&&roundLeft(v)>0)add(name,(nextKnown(v)&&nextRisk>.7?(v.me.lootPoints+1)*.28*config.risk:0.05)-(comboAware(v)&&nextKnown(v)&&v.flags.myPredictionId===events(v)[0]?.eventId?DRAW_EV*.60:0),"Verander een ongunstige bekende toekomstige track; na schudden is kennis niet meer zeker.");break;
+        if(!v.flags.lockEvents&&!v.flags.lockHead&&roundLeft(v)>0){
+          const trade=predictionShuffleTradeoff(v,config,shuffledFuture(v));
+          if(!trade.allow){add(name,0,trade.note);const candidate=c[c.length-1];candidate.score=Math.min(candidate.score,.30-.65-trade.cost);candidate.deprioritized=true;break;}
+          add(name,(nextKnown(v)&&nextRisk>.7?(v.me.lootPoints+1)*.28*config.risk:0.05)-trade.cost,"Verander een ongunstige bekende toekomstige track; na schudden is kennis niet meer zeker."+trade.note);
+        }break;
       case "MOLTING_MASK":
         if(v.me.denColor){
           const gain=probability(v,"DEN_"+v.me.denColor);

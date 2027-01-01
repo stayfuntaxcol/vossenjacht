@@ -135,7 +135,7 @@ export function simulateAcademyWorld(v,track,choice,seed,predict){
   const ev=track[i],terminal=ev==='ROOSTER_CROW'&&crows>=2;
   // Follow the Tail is legal evidence only for our own targeting flag. Other
   // hidden follow links are not reconstructed. Third Crow resolves before Follow.
-  if(i===cursor&&v.flags.myPredictionId===ev)add(me);
+  if(i===cursor)for(const prediction of v.flags.myPredictionIds||(v.flags.myPredictionId?[v.flags.myPredictionId]:[]))if(prediction===ev)add(me);
   if(i===cursor&&!terminal&&v.flags.followTargetId){const t=active.find(p=>p.id===v.flags.followTargetId);if(t)me.current=t.current;}
   if(ev==='HIDDEN_NEST'){const dashers=active.filter(p=>p.current==='DASH');for(let j=0;j<Math.max(0,4-dashers.length);j++)for(const p of dashers)add(p);}
   if(ev==='PAINT_BOMB_NEST'){deck+=sack.length;sack=[];}

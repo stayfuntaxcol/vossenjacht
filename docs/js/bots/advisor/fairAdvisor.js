@@ -41,6 +41,7 @@ export function getFairAdvisorHint(input) {
   const known=v.nextEvent.kind==="known";
   const name=known?getEventById(v.nextEvent.events[0].eventId)?.title:null;
   const commonBullets=[
+    ...(v.phase==="ACTIONS"&&a.options.some(o=>o.cardName==="Kick Up Dust"&&o.deprioritized)&&b.options.some(o=>o.cardName==="Kick Up Dust"&&o.deprioritized)?["Nose for Trouble is actief voor de bekende kaart. Bewaar Kick Up Dust; schudden brengt je eigen bonus in gevaar."]:[]),
     "Ronde "+v.round+" • "+v.phase+" • Den "+(v.me.denColor||"onbekend"),
     known?"Volgende kaart: "+(name||"legaal verkend")+" (geldig bekende positie).":
       "Volgende kaart: onbekend. Advies op basis van "+(v.nextEvent.events.length?"een schatting uit de openbare kaartverdeling.":"onvolledige kennis; wees voorzichtig."),

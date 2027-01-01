@@ -82,13 +82,15 @@ function ownHand(cards) {
 }
 function visibleFlags(raw, myId) {
   const f = raw || {};
+  const ownPredictions=array(f.predictions).filter(x=>x?.playerId===myId&&validEvent(x?.eventId)).map(x=>x.eventId);
   const denImmune = {};
   for (const c of COLORS) denImmune[c] = f.denImmune?.[c] === true || f.denImmune?.[c.toLowerCase()] === true;
   const blocked = [...new Set([...array(f.noPeek), ...array(f.noGoPositions)].filter(n => finiteInt(n) && n > 0))].sort((a,b)=>a-b);
   return { lockEvents:f.lockEvents === true, lockHead:f.lockHead === true, scatter:f.scatter === true,
     opsLocked:f.opsLocked === true, denImmune, blockedScoutPositions:blocked,
     followTargetId:str(f.followTail?.[myId]) || null,
-    myPredictionId:array(f.predictions).find(x=>x?.playerId===myId&&validEvent(x?.eventId))?.eventId||null,
+    myPredictionId:ownPredictions[0]||null,
+    ...(ownPredictions.length>1?{myPredictionIds:ownPredictions}:{}),
     myScentTargets:[...new Set(array(f.scentChecks).filter(x=>x?.viewerId===myId&&typeof x.targetId==="string").map(x=>x.targetId))].sort() };
 }
 function currentRevealedSlots(game, count) {
