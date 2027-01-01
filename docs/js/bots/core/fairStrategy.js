@@ -1,6 +1,7 @@
 // Initial fair decision policy. Consumes ONLY the allow-listed FairPlayerView.
 // Scores are heuristic expected-value proxies, not calibrated win probabilities.
 import { getActionDefByName } from "../../cards.js";
+import {discConfig,discScoutScore,discGain} from "./discPersonalities.js";
 import { learnedDashProbability } from "./learningModel.js";
 import { exitAware,comboAware } from "./outcomePolicy.js";
 const COLORS=["RED","YELLOW","GREEN","BLUE"];
@@ -171,7 +172,8 @@ function moveCandidates(v,config) {
       Math.min(.65,(v.me.hand.includes("Nose for Trouble")?.45:0)+(v.me.hand.some(c=>["Den Signal","Burrow Beacon","Mask Swap","Molting Mask"].includes(c))?.25:0)):0;
     const futureDiscount=exitAware(v)&&target!==v.eventCursor&&projectedExit(v,config) ? .25 : 1;
     const sameDen=others(v).filter(p=>p.denColor===v.me.denColor).length;
-    add("SCOUT",futureDiscount*config.info*(Math.min(value,1.8)+plannedCombo+.35+(v.me.lootPoints>=5?.25:0)+sameDen*.06),"Verken een nog onbekende positie; deel de kennis met je Den."+(plannedCombo? " Je hand biedt een nuttige combinatie met SCOUT.":""),{position:target+1});
+    const disc=discScoutScore(config,{value,teammates:sameDen,current:target===v.eventCursor,hasPrediction:v.me.hand.includes("Nose for Trouble"),hasProtection:v.me.hand.includes("Den Signal")});
+    add("SCOUT",futureDiscount*config.info*(Math.min(value,1.8)+plannedCombo+.35+(v.me.lootPoints>=5?.25:0)+sameDen*.06)*disc.scale+disc.bonus,"Verken een nog onbekende positie; deel de kennis met je Den."+(plannedCombo? " Je hand biedt een nuttige combinatie met SCOUT.":""),{position:target+1});
   }
   // SHIFT is free in the fair strategy. Rank its strategic benefit against every
   // other MOVE; no hard cooldown, payment, minimum loot or per-raid quota.
@@ -225,7 +227,8 @@ function opsCandidates(v,config,allowPack=true) {
   // Marginal tactical gain competes with saved cards and future alternatives.
   // This remains soft: a second/third play can win whenever the benefit justifies it.
   const add=(card,gain,reason,params={})=>{
-    const cost=OPS_RESTRAINT_SCALE*(.08+horizon*(.16/Math.max(1,v.me.hand.length)+.32*futureCardValue(v,card,config))+.14*v.me.actionsPlayedThisRound);
+    gain=discGain(config,v,card,gain,params);
+    const cost=OPS_RESTRAINT_SCALE*(config.opsReserve??1)*(.08+horizon*(.16/Math.max(1,v.me.hand.length)+.32*futureCardValue(v,card,config))+.14*v.me.actionsPlayedThisRound);
     c.push({kind:"ACTIONS",key:card+JSON.stringify(params),choice:"PLAY",cardName:card,score:gain-cost,risk:null,reason,params:{...params,tacticalGain:gain,reserveCost:cost}});
   };
   for(const cardName of new Set(v.me.hand)) {
@@ -318,10 +321,10 @@ function opsCandidates(v,config,allowPack=true) {
   }
   return c;
 }
-export function evaluateFairOptions(view,{style="defensive"}={}) {
+export function evaluateFairOptions(view,{style="defensive",discProfile=null}={}) {
   checkView(view);
   const styles=view.learningModel?LEARNING_STYLES:STYLES;
-  const config=styles[style]||styles.defensive;
+  const config=discConfig(styles[style]||styles.defensive,discProfile);
   let candidates=[];
   if(view.phase==="MOVE")candidates=moveCandidates(view,config);
   if(view.phase==="ACTIONS")candidates=opsCandidates(view,config);

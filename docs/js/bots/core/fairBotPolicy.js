@@ -1,6 +1,7 @@
 import {buildFairPlayerView,orderLeadLast} from "./fairPlayerView.js";
 import {evaluateFairOptions, fairStrategyVersion} from "./fairStrategy.js";
 import {getActionDefByName} from "../../cards.js";
+import {DISC_POLICY_VERSION,isDiscProfile} from "./discPersonalities.js";
 
 export function isFairBotMode(game,hostOptIn=false){return hostOptIn===true || game?.advisorMode==="fair";}
 
@@ -34,10 +35,11 @@ export function chooseFairDecisionActor(game,eligible,roster,{allowHumanFallback
 export function selectFairBotOption(input) {
   const view=buildFairPlayerView(input);
   const style=["D","I"].includes(view.me.discProfile)?"aggressive":"defensive";
-  const {options,information,estimatedDashers}=evaluateFairOptions(view,{style});
+  const discProfile=input.game?.advisorDiscVersion===DISC_POLICY_VERSION&&isDiscProfile(view.me.discProfile)?view.me.discProfile:null;
+  const {options,information,estimatedDashers}=evaluateFairOptions(view,{style,discProfile});
   const option=options[0]||null;
   // No raw data or hidden/admin metrics in the audit. Candidate score is a heuristic.
-  const audit={advisorVersion:fairStrategyVersion(view),style,information,estimatedDashers,
+  const audit={advisorVersion:fairStrategyVersion(view),style,information,estimatedDashers,...(discProfile?{discPolicy:DISC_POLICY_VERSION,discProfile}:{}),
     ...(view.outcomeVariant?{outcomeVariant:view.outcomeVariant}:{}),
     ...(view.learningModel?{learningVersion:view.learningModel.version,learningRaids:view.learningModel.raids,learningObservations:view.learningModel.observations,learningSource:view.learningSource,learningRevision:view.learningRevision}:{}),
     observedCurrentDecisions:view.observedDecisions.map(({targetId,decision,source})=>({targetId,decision,source})),

@@ -6,6 +6,7 @@ import {resolveAfterReveal} from "../../docs/js/engine.js";
 import {rememberPublicBotHistory,chooseFairDecisionActor} from "../../docs/js/bots/core/fairBotPolicy.js";
 import {resolveLeadFoxId} from "../../docs/js/bots/core/fairPlayerView.js";
 import {nextLeadFox} from "../../docs/js/bots/core/leadRotation.js";
+import {discLobbyFields} from "../../docs/js/bots/core/discPersonalities.js";
 
 const db=getFirestore(),gameId="synthetic",base="games/"+gameId,playerPath=id=>base+"/players/"+id;
 const active=p=>p.inYard!==false&&!p.dashed&&!p.caught;
@@ -34,6 +35,7 @@ function startingWorld(seedValue,n){
 }
 export async function runRaid(seedValue,n,fair,options={}){
   const world=startingWorld(seedValue,n);
+  Object.assign(world.game,discLobbyFields(options.discEnabled===true));
   if(options.learning){
     Object.assign(world.game,{advisorLearningEnabled:true,advisorLearningModel:normalizeLearningModel(options.learningModel)||emptyLearningModel(),advisorLearningSource:"local"});
   }
@@ -97,6 +99,7 @@ export async function runRaid(seedValue,n,fair,options={}){
     opsRows:logs.filter(x=>x.kind==="BOT_OPS").map(x=>({choice:x.choice,playerId:x.playerId,round:x.round,disc:x.discProfile,passReason:x.passReason})),
     scentObservations:logs.filter(x=>x.kind==="BOT_DECISION").reduce((n,x)=>n+(x.fairAudit?.observedCurrentDecisions||[]).filter(y=>y.source==="scentCheck").length,0),
     fairAudits:logs.filter(x=>x.fairAudit).length,
+    discAudits:logs.filter(x=>x.fairAudit?.discPolicy).length,
     ...(options.focalSeat?{focalTrace:logs.filter(x=>x.playerId===options.focalSeat).map(x=>({round:x.round,phase:x.phase,kind:x.kind,choice:x.choice,card:x.fairAudit?.candidateScores?.[0]?.cardName||null,params:x.fairAudit?.candidateScores?.[0]?.params||{},information:x.fairAudit?.information||null,variant:x.fairAudit?.outcomeVariant||null}))}:{}),
     ...(options.exportLearningRaid&&g.status==="finished"&&!error?{learningRaid:{
       mode:"synthetic-offline",gameId:options.gameId||"synthetic-"+seedValue,
