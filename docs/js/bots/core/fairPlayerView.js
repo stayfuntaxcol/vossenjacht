@@ -4,6 +4,7 @@
 import { getCurrentScoutRecords, trackVersionOf } from "./scoutKnowledge.js";
 import { normalizeLearningModel } from "./learningModel.js";
 import { resolveOutcomeVariant } from "./outcomePolicy.js";
+import { ACADEMY_VERSION,academyPolicyOf } from "./academyLookahead.js";
 
 const COLORS = Object.freeze(["RED", "YELLOW", "GREEN", "BLUE"]);
 const DISC = Object.freeze({RED:"D", YELLOW:"I", GREEN:"S", BLUE:"C"});
@@ -187,6 +188,7 @@ export function buildFairPlayerView({game={},me={},players=[],actions=[],observa
 
   return freezeDeep({
     modelVersion:"fair-view-v1", phase, round, status, trackVersion:version, trackLength:count,
+    ...(game.advisorAcademyVersion===ACADEMY_VERSION&&(game.advisorAcademyExperimentSeat==null||game.advisorAcademyExperimentSeat===myId)?{academyVersion:ACADEMY_VERSION,academyPolicy:academyPolicyOf(game.advisorAcademyPolicy)}:{}),
     ...(resolveOutcomeVariant(game,myId,array(players).length)?{outcomeVariant:resolveOutcomeVariant(game,myId,array(players).length)}:{}),
     ...(learned?{learningModel:learned,learningSource:game.advisorLearningSource==="central"?"central":"local",learningRevision:game.advisorLearningSource==="central"&&finiteInt(game.advisorLearningRevision)?game.advisorLearningRevision:0}:{}),
     eventCursor:cursor, eventSlots:known, nextEvent:possibleEvents(slots,cursor),
