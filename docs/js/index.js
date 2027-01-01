@@ -1,5 +1,6 @@
 import { initAuth } from "./firebase.js";
 import { learningLobbyFields } from "./bots/core/learningStore.js";
+import {discLobbyFields} from "./bots/core/discPersonalities.js";
 import {
   getFirestore,
   addDoc,
@@ -11,7 +12,9 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
 
 const db = getFirestore();
-const learningMode=new URLSearchParams(window.location.search).get("advisor");
+const lobbyParams=new URLSearchParams(window.location.search);
+const learningMode=lobbyParams.get("advisor");
+const discEnabled=lobbyParams.get("disc")==="1";
 const learningEnabled=learningMode==="learn"||learningMode==="learn-global";
 const learningSource=learningMode==="learn-global"?"central":"local";
 
@@ -72,6 +75,7 @@ initAuth((user) => {
       createdAt: serverTimestamp(),
       hostUid: user.uid,
       ...learningLobbyFields(learningEnabled,undefined,learningSource),
+      ...discLobbyFields(discEnabled),
       raidStarted: false,
       raidEndedByRooster: false,
       roosterSeen: 0,
@@ -118,6 +122,7 @@ initAuth((user) => {
         createdAt: serverTimestamp(),
         hostUid: user.uid,
       ...learningLobbyFields(learningEnabled,undefined,learningSource),
+      ...discLobbyFields(discEnabled),
         raidStarted: false,
         raidEndedByRooster: false,
         roosterSeen: 0,

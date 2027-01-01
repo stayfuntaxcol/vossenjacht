@@ -12,6 +12,7 @@ import { renderPlayerSlotCard } from "./cardRenderer.js";
 import { addBotToCurrentGame, startBotRunner } from "./bots/botRunner.js";
 import { addLog } from "./log.js";
 import { learningLobbyFields,loadLearningState,rememberCompletedRaid } from "./bots/core/learningStore.js";
+import {DISC_POLICY_VERSION,discLobbyFields} from "./bots/core/discPersonalities.js";
 
 import {
   getFirestore,
@@ -1996,6 +1997,7 @@ async function learnCompletedGame(id,game) {
 async function startNewRaidFromBoard() {
   try {
     const learningEnabled=["learn","learn-global"].includes(params.get("advisor"))||latestGame?.advisorLearningEnabled===true;
+    const discEnabled=latestGame?.advisorDiscVersion===DISC_POLICY_VERSION;
     const learningSource=params.get("advisor")==="learn-global"||latestGame?.advisorLearningSource==="central"?"central":"local";
     if(learningEnabled&&latestGame?.status==="finished")await learnCompletedGame(gameId,latestGame);
     const code = generateCode();
@@ -2009,8 +2011,9 @@ async function startNewRaidFromBoard() {
       round: 0,
       currentEventId: null,
       createdAt: serverTimestamp(),
-      hostUid: learningEnabled?hostUid:null,
+      hostUid: (learningEnabled||discEnabled)?hostUid:null,
       ...learningLobbyFields(learningEnabled,undefined,learningSource),
+      ...discLobbyFields(discEnabled),
       raidStarted: false,
       raidEndedByRooster: false,
       roosterSeen: 0,
